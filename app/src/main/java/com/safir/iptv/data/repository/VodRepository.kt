@@ -31,7 +31,9 @@ import kotlinx.coroutines.sync.withLock
  */
 class VodRepository(
     private val playlists: PlaylistRepository,
-    private val settings: SettingsStore
+    private val settings: SettingsStore,
+    /** Jellyfin als zweite Quelle für Filme und Serien, wenn eingeschaltet. */
+    private val jellyfin: JellyfinRepository
 ) {
 
     private val lock = Mutex()
@@ -64,15 +66,26 @@ class VodRepository(
     @Volatile private var allSeries: List<Series>? = null
 
     /** False for M3U sources and when nothing is set up at all. */
-    suspend fun isSupported(): Boolean = playlists.currentSource()?.type == SourceType.XTREAM
+    suspend fun isSupported(): Boolean = hasXtream() || jellyfin.active
+
+    private suspend fun hasXtream(): Boolean = playlists.currentSource()?.type == SourceType.XTREAM
+
+    /** Jellyfin-Kategorien hängen hinten an; fällt der Server aus, fehlen nur sie. */
+    private suspend fun jellyfinOrEmpty(block: suspend () -> List<Category>): List<Category> =
+        runCatching { block() }.getOrDefault(emptyList())
 
     // ---------------------------------------------------------------- films
 
     suspend fun movieCategories(): List<Category> {
         if (movieCategoryCache.isNotEmpty()) return movieCategoryCache.toList()
-        val fetched = requireClient().vodCategories()
-            .filterNot { settings.isBlocked(it.id, it.name) }
-            .map { Category(it.id, it.name) }
+        val fromProvider = if (hasXtream()) {
+            requireClient().vodCategories()
+                .filterNot { settings.isBlocked(it.id, it.name) }
+                .map { Category(it.id, it.name) }
+        } else {
+            emptyList()
+        }
+        val fetched = (fromProvider + jellyfinOrEmpty { jellyfin.movieCategories() })
             .distinctBy { it.id }
         movieCategoryCache.clear()
         movieCategoryCache.addAll(fetched)
@@ -88,6 +101,7 @@ class VodRepository(
      * warning in a log but the app disappearing mid-scroll.
      */
     suspend fun movies(categoryId: String): List<Movie> {
+        if (categoryId.startsWith(JELLYFIN_PREFIX)) return jellyfin.movies(categoryId)
         moviesByCategory.get(categoryId)?.let { return it }
         val api = requireClient()
         val fetched = api.vodStreams(categoryId).distinctBy { it.streamId }.map { vod ->
@@ -115,18 +129,28 @@ class VodRepository(
     suspend fun searchMovies(query: String): List<Movie> {
         val needle = query.trim()
         if (needle.length < 2) return emptyList()
-        val all = allMovies ?: loadAllMovies().also { allMovies = it }
-        // ignoreCase rather than lowercase(): no copy of 50,000 titles per keystroke.
-        return all.asSequence().filter { it.name.contains(needle, ignoreCase = true) }
-            .take(SEARCH_LIMIT).toList()
+        val fromProvider = if (hasXtream()) {
+            val all = allMovies ?: loadAllMovies().also { allMovies = it }
+            // ignoreCase rather than lowercase(): no copy of 50,000 titles per keystroke.
+            all.asSequence().filter { it.name.contains(needle, ignoreCase = true) }
+                .take(SEARCH_LIMIT).toList()
+        } else {
+            emptyList()
+        }
+        return (jellyfin.searchMovies(needle) + fromProvider).distinctBy { it.id }
     }
 
     suspend fun searchSeries(query: String): List<Series> {
         val needle = query.trim()
         if (needle.length < 2) return emptyList()
-        val all = allSeries ?: loadAllSeries().also { allSeries = it }
-        return all.asSequence().filter { it.name.contains(needle, ignoreCase = true) }
-            .take(SEARCH_LIMIT).toList()
+        val fromProvider = if (hasXtream()) {
+            val all = allSeries ?: loadAllSeries().also { allSeries = it }
+            all.asSequence().filter { it.name.contains(needle, ignoreCase = true) }
+                .take(SEARCH_LIMIT).toList()
+        } else {
+            emptyList()
+        }
+        return (jellyfin.searchSeries(needle) + fromProvider).distinctBy { it.id }
     }
 
     private suspend fun loadAllMovies(): List<Movie> {
@@ -182,6 +206,9 @@ class VodRepository(
      */
     suspend fun movieDetail(movieId: Int): MovieDetail {
         movieDetails.get(movieId)?.let { return it }
+        if (jellyfin.owns(movieId)) {
+            return jellyfin.movieDetail(movieId).also { movieDetails.put(movieId, it) }
+        }
         val info = requireClient().vodInfo(movieId)
         val detail = MovieDetail(
             plot = info?.plot,
@@ -202,9 +229,14 @@ class VodRepository(
 
     suspend fun seriesCategories(): List<Category> {
         if (seriesCategoryCache.isNotEmpty()) return seriesCategoryCache.toList()
-        val fetched = requireClient().seriesCategories()
-            .filterNot { settings.isBlocked(it.id, it.name) }
-            .map { Category(it.id, it.name) }
+        val fromProvider = if (hasXtream()) {
+            requireClient().seriesCategories()
+                .filterNot { settings.isBlocked(it.id, it.name) }
+                .map { Category(it.id, it.name) }
+        } else {
+            emptyList()
+        }
+        val fetched = (fromProvider + jellyfinOrEmpty { jellyfin.seriesCategories() })
             .distinctBy { it.id }
         seriesCategoryCache.clear()
         seriesCategoryCache.addAll(fetched)
@@ -212,6 +244,7 @@ class VodRepository(
     }
 
     suspend fun series(categoryId: String): List<Series> {
+        if (categoryId.startsWith(JELLYFIN_PREFIX)) return jellyfin.series(categoryId)
         seriesByCategory.get(categoryId)?.let { return it }
         val fetched = requireClient().series(categoryId)
             .distinctBy { it.seriesId }
@@ -222,6 +255,9 @@ class VodRepository(
 
     suspend fun seriesDetail(seriesId: Int): SeriesDetail {
         seriesDetails.get(seriesId)?.let { return it }
+        if (jellyfin.owns(seriesId)) {
+            return jellyfin.seriesDetail(seriesId).also { seriesDetails.put(seriesId, it) }
+        }
         val api = requireClient()
         val (info, rawEpisodes) = api.seriesInfo(seriesId)
         val known = seriesByCategory.snapshot().values.asSequence().flatten()
@@ -260,6 +296,7 @@ class VodRepository(
 
     /** Called after a re-sync or a change of credentials: the shelves may have moved. */
     suspend fun clearCache() = lock.withLock {
+        jellyfin.clearCache()
         client = null
         clientKey = null
         movieCategoryCache.clear()

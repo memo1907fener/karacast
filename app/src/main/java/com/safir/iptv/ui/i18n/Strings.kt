@@ -333,6 +333,7 @@ data class Strings(
     val update: UpdateStrings = UpdateStrings(),
     val profiles: ProfileStrings = ProfileStrings(),
     val multiview: MultiviewStrings = MultiviewStrings(),
+    val jellyfin: JellyfinStrings = JellyfinStrings(),
     val panel: PanelStrings = PanelStrings(),
     val license: LicenseStrings = LicenseStrings(),
     val play: PlayStrings = PlayStrings(),
@@ -575,6 +576,29 @@ data class LicenseStrings(
  * skip and should not want to: a television that installs software without anyone
  * agreeing is a television nobody should own.
  */
+data class JellyfinStrings(
+    val tile: String = "Plugins",
+    val tileHint: String = "Jellyfin für Filme und Serien",
+    val title: String = "Jellyfin",
+    val intro: String = "Filme und Serien von deinem eigenen Jellyfin-Server erscheinen als eigene " +
+        "Kategorien unter Filme und Serien — neben denen deines Anbieters.",
+    val enabled: String = "Jellyfin verwenden",
+    val enabledHint: String = "Aus: Die Jellyfin-Kategorien verschwinden, die Anmeldung bleibt gespeichert.",
+    val server: String = "Server-Adresse",
+    val serverHint: String = "z. B. 192.168.178.20:8096 oder https://jellyfin.meinedomain.de",
+    val user: String = "Benutzername",
+    val password: String = "Passwort",
+    val connect: String = "Verbinden",
+    val connecting: String = "Verbinde …",
+    val connected: (String) -> String = { "Verbunden mit $it" },
+    val signedInAs: String = "Angemeldet als",
+    val signOut: String = "Abmelden",
+    val reload: String = "Bibliotheken neu laden",
+    val reloaded: String = "Neu geladen.",
+    val failed: String = "Verbindung fehlgeschlagen. Adresse, Benutzername und Passwort prüfen.",
+    val passwordNote: String = "Das Passwort wird nicht gespeichert — nur der Zugangsschlüssel, den der Server ausgibt."
+)
+
 data class MultiviewStrings(
     val title: String = "Multiview",
     val two: String = "2 Sender",
@@ -1315,6 +1339,28 @@ private val Turkish = Strings(
             "sonrası. Lisans metinleri ve FFmpeg kütüphanelerinin kaynak kodu talep " +
             "üzerine verilir."
     ),
+    jellyfin = JellyfinStrings(
+        tile = "Eklentiler",
+        tileHint = "Filmler ve diziler için Jellyfin",
+        title = "Jellyfin",
+        intro = "Kendi Jellyfin sunucundaki filmler ve diziler, Filmler ve Diziler altında " +
+            "sağlayıcının kategorilerinin yanında ayrı kategoriler olarak görünür.",
+        enabled = "Jellyfin kullan",
+        enabledHint = "Kapalı: Jellyfin kategorileri kaybolur, oturum kayıtlı kalır.",
+        server = "Sunucu adresi",
+        serverHint = "örn. 192.168.178.20:8096 veya https://jellyfin.alanadim.de",
+        user = "Kullanıcı adı",
+        password = "Şifre",
+        connect = "Bağlan",
+        connecting = "Bağlanıyor …",
+        connected = { "$it ile bağlı" },
+        signedInAs = "Giriş yapan",
+        signOut = "Çıkış yap",
+        reload = "Kütüphaneleri yeniden yükle",
+        reloaded = "Yeniden yüklendi.",
+        failed = "Bağlantı kurulamadı. Adresi, kullanıcı adını ve şifreyi kontrol et.",
+        passwordNote = "Şifre kaydedilmez — yalnızca sunucunun verdiği erişim anahtarı."
+    ),
     multiview = MultiviewStrings(
         title = "Çoklu izleme",
         two = "2 kanal",
@@ -2000,6 +2046,28 @@ private val English = Strings(
             "LGPL 2.1 or later. The licence texts and the source of the FFmpeg libraries " +
             "are available on request."
     ),
+    jellyfin = JellyfinStrings(
+        tile = "Plugins",
+        tileHint = "Jellyfin for films and series",
+        title = "Jellyfin",
+        intro = "Films and series from your own Jellyfin server appear as separate categories " +
+            "under Films and Series — next to your provider's.",
+        enabled = "Use Jellyfin",
+        enabledHint = "Off: the Jellyfin categories disappear, the sign-in is kept.",
+        server = "Server address",
+        serverHint = "e.g. 192.168.178.20:8096 or https://jellyfin.mydomain.com",
+        user = "User name",
+        password = "Password",
+        connect = "Connect",
+        connecting = "Connecting …",
+        connected = { "Connected to $it" },
+        signedInAs = "Signed in as",
+        signOut = "Sign out",
+        reload = "Reload libraries",
+        reloaded = "Reloaded.",
+        failed = "Could not connect. Check the address, user name and password.",
+        passwordNote = "The password is not stored — only the access key the server hands out."
+    ),
     multiview = MultiviewStrings(
         title = "Multiview",
         two = "2 channels",
@@ -2675,6 +2743,28 @@ private val Arabic = Strings(
             "وJetpack Compose وCompose for TV وRoom وOkHttp وCoil — جميعها برخصة " +
             "Apache 2.0 — إضافة إلى FFmpeg عبر NextLib برخصة LGPL 2.1 أو ما بعدها. " +
             "نصوص الرخص والشيفرة المصدرية لمكتبات FFmpeg متاحة عند الطلب."
+    ),
+    jellyfin = JellyfinStrings(
+        tile = "الإضافات",
+        tileHint = "Jellyfin للأفلام والمسلسلات",
+        title = "Jellyfin",
+        intro = "تظهر الأفلام والمسلسلات من خادم Jellyfin الخاص بك كفئات منفصلة " +
+            "ضمن الأفلام والمسلسلات — بجانب فئات المزوّد.",
+        enabled = "استخدام Jellyfin",
+        enabledHint = "عند الإيقاف: تختفي فئات Jellyfin ويبقى تسجيل الدخول محفوظًا.",
+        server = "عنوان الخادم",
+        serverHint = "مثال: 192.168.178.20:8096 أو https://jellyfin.example.com",
+        user = "اسم المستخدم",
+        password = "كلمة المرور",
+        connect = "اتصال",
+        connecting = "جارٍ الاتصال …",
+        connected = { "متصل بـ $it" },
+        signedInAs = "مسجّل الدخول باسم",
+        signOut = "تسجيل الخروج",
+        reload = "إعادة تحميل المكتبات",
+        reloaded = "تمت إعادة التحميل.",
+        failed = "تعذّر الاتصال. تحقّق من العنوان واسم المستخدم وكلمة المرور.",
+        passwordNote = "لا يتم حفظ كلمة المرور — فقط مفتاح الوصول الذي يمنحه الخادم."
     ),
     multiview = MultiviewStrings(
         title = "مشاهدة متعددة",

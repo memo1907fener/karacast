@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
@@ -95,7 +96,7 @@ import kotlinx.coroutines.launch
  */
 private enum class SettingsPage {
     HUB, SOURCE, PLAYBACK, DISPLAY, PARENTAL, GROUPS, ORDER, UPDATES, PANEL, LICENSE,
-    BACKUP, ACCOUNT, PROBLEMS
+    BACKUP, ACCOUNT, PROBLEMS, PLUGINS
 }
 
 @Composable
@@ -153,6 +154,7 @@ fun SettingsScreen(
         SettingsPage.BACKUP -> t.backup.title
         SettingsPage.ACCOUNT -> t.hub.account
         SettingsPage.PROBLEMS -> t.hub.problems
+        SettingsPage.PLUGINS -> t.jellyfin.tile
         SettingsPage.HUB -> t.settings
     }
 
@@ -198,6 +200,7 @@ fun SettingsScreen(
             SettingsPage.BACKUP -> BackupPage(onRestored = onSourceSwitched)
             SettingsPage.ACCOUNT -> AccountSection(viewModel, onDisconnected)
             SettingsPage.PROBLEMS -> ProblemsSection(state, viewModel)
+            SettingsPage.PLUGINS -> JellyfinSection()
             SettingsPage.HUB -> Unit
         }
 
@@ -292,6 +295,9 @@ private fun SettingsHub(
                     onOpen(SettingsPage.PANEL)
                 })
             }
+            add(HubEntry(t.jellyfin.tile, t.jellyfin.tileHint, Icons.Default.Extension) {
+                onOpen(SettingsPage.PLUGINS)
+            })
             add(HubEntry(t.backup.title, t.backup.tileHint, Icons.Default.SettingsBackupRestore) {
                 onOpen(SettingsPage.BACKUP)
             })
@@ -1607,5 +1613,122 @@ internal fun StatusBanner(message: String, color: androidx.compose.ui.graphics.C
             .padding(14.dp)
     ) {
         Text(message, style = MaterialTheme.typography.bodyMedium, color = color)
+    }
+}
+
+// --------------------------------------------------------------------- plugins
+
+/**
+ * Jellyfin: einschalten, anmelden, abmelden.
+ *
+ * Angemeldet wird mit Benutzername und Passwort; gespeichert wird nur der
+ * Zugangsschlüssel, den der Server dafür ausgibt. Jede Änderung leert den
+ * Film- und Serienkatalog, damit die Kategorien sofort stimmen.
+ */
+@Composable
+private fun JellyfinSection() {
+    val t = LocalStrings.current
+    val context = LocalContext.current
+    val container = (context.applicationContext as IptvApp).container
+    val store = container.jellyfinStore
+    val config by store.config.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    var server by remember { mutableStateOf(config.serverUrl) }
+    var user by remember { mutableStateOf(config.userName) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+
+    fun refreshCatalogue() {
+        scope.launch { container.vodRepository.clearCache() }
+    }
+
+    SettingsCard(title = t.jellyfin.title) {
+        Text(t.jellyfin.intro, style = MaterialTheme.typography.bodySmall, color = Brand.TextSecondary)
+        Spacer(Modifier.height(14.dp))
+        ToggleRow(
+            title = t.jellyfin.enabled,
+            subtitle = t.jellyfin.enabledHint,
+            checked = config.enabled,
+            onToggle = {
+                store.setEnabled(!config.enabled)
+                refreshCatalogue()
+            }
+        )
+        Spacer(Modifier.height(16.dp))
+
+        if (config.token.isNotBlank()) {
+            InfoLine(t.jellyfin.server, config.serverName.ifBlank { config.serverUrl })
+            InfoLine(t.jellyfin.signedInAs, config.userName)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TvButton(onClick = {
+                    refreshCatalogue()
+                    failed = false
+                    message = t.jellyfin.reloaded
+                }) { Text(t.jellyfin.reload) }
+                TvButton(onClick = {
+                    store.signOut()
+                    refreshCatalogue()
+                    message = null
+                }) { Text(t.jellyfin.signOut) }
+            }
+        } else {
+            TvTextField(
+                value = server,
+                onValueChange = { server = it.trim() },
+                label = t.jellyfin.server,
+                placeholder = t.jellyfin.serverHint,
+                kind = TvFieldKind.URL
+            )
+            Spacer(Modifier.height(10.dp))
+            TvTextField(value = user, onValueChange = { user = it }, label = t.jellyfin.user)
+            Spacer(Modifier.height(10.dp))
+            TvTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = t.jellyfin.password,
+                kind = TvFieldKind.PASSWORD
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(t.jellyfin.passwordNote, style = MaterialTheme.typography.labelSmall, color = Brand.TextSecondary)
+            Spacer(Modifier.height(12.dp))
+            TvButton(
+                onClick = {
+                    if (busy || server.isBlank() || user.isBlank()) return@TvButton
+                    busy = true
+                    message = null
+                    scope.launch {
+                        val url = com.safir.iptv.data.remote.jellyfin.JellyfinClient.normalize(server)
+                        val result = runCatching {
+                            com.safir.iptv.data.remote.jellyfin.JellyfinClient(url, store.deviceId)
+                                .authenticate(user.trim(), password)
+                        }
+                        password = ""
+                        busy = false
+                        result.onSuccess { auth ->
+                            store.signedIn(url, user.trim(), auth.userId, auth.token, auth.serverName)
+                            refreshCatalogue()
+                            failed = false
+                            message = t.jellyfin.connected(auth.serverName.ifBlank { url })
+                        }.onFailure {
+                            failed = true
+                            message = t.jellyfin.failed
+                        }
+                    }
+                }
+            ) { Text(if (busy) t.jellyfin.connecting else t.jellyfin.connect) }
+        }
+
+        message?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (failed) Brand.Danger else Brand.Live
+            )
+        }
     }
 }

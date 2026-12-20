@@ -7,6 +7,8 @@ import com.safir.iptv.data.local.AppDatabase
 import com.safir.iptv.data.prefs.LicenseStore
 import com.safir.iptv.data.prefs.ReminderStore
 import com.safir.iptv.data.prefs.SettingsStore
+import com.safir.iptv.data.prefs.JellyfinStore
+import com.safir.iptv.data.repository.JellyfinRepository
 import com.safir.iptv.data.repository.LicenseRepository
 import com.safir.iptv.data.repository.EpgRepository
 import com.safir.iptv.data.repository.PlaylistRepository
@@ -59,7 +61,11 @@ class AppContainer(context: Context) {
      * Films and series. Network-backed and memory-cached rather than stored: see
      * [VodRepository] for why the catalogue does not belong in the database.
      */
-    val vodRepository = VodRepository(playlistRepository, settings)
+    /** Jellyfin als Zusatz bei Filmen und Serien; siehe [JellyfinRepository]. */
+    val jellyfinStore = JellyfinStore(context)
+    val jellyfin = JellyfinRepository(jellyfinStore, settings)
+
+    val vodRepository = VodRepository(playlistRepository, settings, jellyfin)
 
     /** Moving between saved accesses; see [SourceSwitcher]. */
     val sources = SourceSwitcher(playlistRepository, epgRepository, vodRepository)
