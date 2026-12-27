@@ -1,6 +1,6 @@
 {
-  "versionCode": 41,
-  "versionName": "1.19.0",
-  "url": "https://github.com/memo1907fener/karacast/releases/download/v1.19.0/KaracastIPTV-1.19.0.apk",
-  "notes": "Neu: Jellyfin. Unter Einstellungen > Plugins den eigenen Jellyfin-Server verbinden – seine Filme und Serien erscheinen dann unter Filme und Serien."
+  "versionCode": 42,
+  "versionName": "1.20.0",
+  "url": "https://github.com/memo1907fener/karacast/releases/download/v1.20.0/KaracastIPTV-1.20.0.apk",
+  "notes": "Stabilere Wiedergabe: kein Neuverbinden mehr alle drei Minuten, schwache Leitungen werden ausgeglichen, schnelleres Umschalten."
 }
