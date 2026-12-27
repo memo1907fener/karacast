@@ -25,7 +25,11 @@ data class PlaylistSource(
 data class Category(
     val id: String,
     val name: String,
-    val channelCount: Int = 0
+    val channelCount: Int = 0,
+    /** Bei einer Kategorie, die unter ihrem Land eingerückt steht: die Kennung des Landes. */
+    val parentId: String? = null,
+    /** Bei einem Land mit Unterkategorien: ob es aufgeklappt ist. Sonst null. */
+    val expanded: Boolean? = null
 )
 
 data class Channel(

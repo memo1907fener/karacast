@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -15,13 +14,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,129 +38,212 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.safir.iptv.domain.model.Channel
 import com.safir.iptv.domain.model.ContinueItem
 import com.safir.iptv.domain.model.FAVORITES_CATEGORY_ID
-import com.safir.iptv.domain.model.FavoriteItem
+import com.safir.iptv.domain.model.Program
 import com.safir.iptv.domain.model.RECENT_CATEGORY_ID
 import com.safir.iptv.ui.components.alsoTappable
 import com.safir.iptv.ui.i18n.LocalStrings
 import com.safir.iptv.ui.theme.Brand
+import com.safir.iptv.util.asClock
 import com.safir.iptv.util.cleanVodTitle
 
 /**
- * Die Reihen der modernen Startseite: womit man weitermachen will, ein Klick.
+ * Die moderne Startseite.
  *
- * Weiterschauen, zuletzt gesehene Sender, Lieblingssender, gemerkte Filme und
- * Serien. Leere Reihen erscheinen gar nicht. Die Größen richten sich nach dem
- * Bildschirm: Auf einem Handy im Querformat (kaum 400 dp hoch) werden Karten
- * und Ränder kleiner, damit mindestens anderthalb Reihen zu sehen sind — sonst
- * sieht man nur eine halbe Reihe und weiß nicht, dass darunter noch etwas kommt.
+ * Oben groß, womit man fast immer weitermachen will: der zuletzt gesehene
+ * Sender, ein Druck auf OK und er läuft. Daneben zwei kurze Wege (Multiview,
+ * was läuft jetzt). Darunter angefangene Filme, Lieblingssender und zuletzt
+ * gesehene Sender — leere Reihen erscheinen gar nicht.
+ *
+ * Die Größen richten sich nach der Höhe: ein Handy im Querformat hat kaum
+ * 400 dp, dort wird alles kleiner und die Seite rollt, statt abzuschneiden.
  */
 @Composable
-fun HomeRows(
+fun ModernHome(
+    last: Channel?,
+    lastNow: Program?,
     continueItems: List<ContinueItem>,
-    recent: List<Channel>,
     favoriteChannels: List<Channel>,
-    vodFavorites: List<FavoriteItem>,
-    onResume: (ContinueItem) -> Unit,
+    recent: List<Channel>,
     onPlayChannel: (Channel, String) -> Unit,
-    onOpenVodFavorite: (FavoriteItem) -> Unit,
+    onResume: (ContinueItem) -> Unit,
+    onOpenLive: () -> Unit,
+    onOpenMultiview: () -> Unit,
+    onOpenGuide: () -> Unit,
     firstFocus: FocusRequester,
     modifier: Modifier = Modifier
 ) {
     val t = LocalStrings.current
     BoxWithConstraints(modifier) {
         val compact = maxHeight < 420.dp
-        val sizes = if (compact) {
-            RowSizes(poster = 78.dp, channel = 128.dp, side = 20.dp, gap = 10.dp, title = 14.sp)
-        } else {
-            RowSizes(poster = 108.dp, channel = 172.dp, side = 48.dp, gap = 14.dp, title = 17.sp)
-        }
-        // Wer den ersten Platz bekommt: die erste Karte der ersten Reihe.
-        val firstRow = when {
-            continueItems.isNotEmpty() -> "continue"
-            recent.isNotEmpty() -> "recent"
-            favoriteChannels.isNotEmpty() -> "favorites"
-            else -> "mylist"
-        }
-        fun Modifier.firstIn(row: String, index: Int): Modifier =
-            if (row == firstRow && index == 0) this.focusRequester(firstFocus) else this
-
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)
+        val side = if (compact) 20.dp else 48.dp
+        val poster = if (compact) 84.dp else 118.dp
+        val channelWidth = if (compact) 124.dp else 164.dp
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = side, end = side, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 22.dp)
         ) {
-            if (continueItems.isNotEmpty()) {
-                item(key = "continue") {
-                    HomeRow(t.vod.continueWatching, continueItems.size, sizes) {
-                        itemsIndexed(continueItems, key = { _, it -> it.key }) { index, item ->
-                            PosterCard(
-                                title = cleanVodTitle(item.title),
-                                subtitle = item.subtitle,
-                                posterUrl = item.posterUrl,
-                                progress = item.progress,
-                                width = sizes.poster,
-                                onClick = { onResume(item) },
-                                modifier = Modifier.firstIn("continue", index)
+            // ------------------------------------------------------ Einstieg
+            Row(
+                Modifier.fillMaxWidth().height(if (compact) 156.dp else 236.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brand.Surface)
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .width(if (compact) 190.dp else 320.dp)
+                            .background(Brush.linearGradient(listOf(Color(0xFF1B2A44), Color(0xFF15203A)))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (last != null) {
+                            LogoOrInitials(
+                                last,
+                                if (compact) 30.sp else 44.sp,
+                                Color(0xFFC9D6F2),
+                                if (compact) 26.dp else 44.dp
+                            )
+                            Text(
+                                text = "LIVE",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(12.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(0xFFD92D3A))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.LiveTv,
+                                contentDescription = null,
+                                tint = Color(0xFFC9D6F2),
+                                modifier = Modifier.size(if (compact) 48.dp else 72.dp)
                             )
                         }
                     }
-                }
-            }
-            if (recent.isNotEmpty()) {
-                item(key = "recent") {
-                    HomeRow(t.recentlyWatched, recent.size, sizes) {
-                        itemsIndexed(recent, key = { _, it -> "r" + it.id }) { index, channel ->
-                            ChannelCard(
-                                channel = channel,
-                                width = sizes.channel,
-                                onClick = { onPlayChannel(channel, RECENT_CATEGORY_ID) },
-                                modifier = Modifier.firstIn("recent", index)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = if (compact) 16.dp else 26.dp, vertical = if (compact) 14.dp else 22.dp)
+                    ) {
+                        Text(
+                            text = (if (last != null) t.recentlyWatched else t.liveTv).uppercase(),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Brand.TextSecondary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = last?.let { cleanVodTitle(it.name).ifBlank { it.name } } ?: t.liveTv,
+                            fontSize = if (compact) 22.sp else 32.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Brand.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = when {
+                                last == null -> t.liveTvCaption
+                                lastNow != null -> "${t.now}: ${lastNow.title} · ${lastNow.endMs.asClock()}"
+                                else -> last.categoryName
+                            },
+                            fontSize = if (compact) 13.sp else 15.sp,
+                            color = Brand.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            HomeButton(
+                                label = if (last != null) t.vod.continueWatching else t.liveTv,
+                                icon = Icons.Default.PlayArrow,
+                                primary = true,
+                                onClick = { if (last != null) onPlayChannel(last, RECENT_CATEGORY_ID) else onOpenLive() },
+                                modifier = Modifier.focusRequester(firstFocus)
                             )
+                            if (last != null) {
+                                HomeButton(label = t.allChannels, icon = null, primary = false, onClick = onOpenLive)
+                            }
                         }
                     }
                 }
+                Column(
+                    Modifier.width(if (compact) 200.dp else 280.dp).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    QuickCard(Icons.Default.GridView, t.multiview.title, t.home2.multiviewHint, onOpenMultiview, Modifier.weight(1f))
+                    QuickCard(Icons.Default.DateRange, t.home2.nowOn, t.home2.nowOnHint, onOpenGuide, Modifier.weight(1f))
+                }
             }
-            if (favoriteChannels.isNotEmpty()) {
-                item(key = "favorites") {
-                    HomeRow(t.vod.favoriteChannels, favoriteChannels.size, sizes) {
-                        itemsIndexed(favoriteChannels, key = { _, it -> "f" + it.id }) { index, channel ->
-                            ChannelCard(
-                                channel = channel,
-                                width = sizes.channel,
-                                onClick = { onPlayChannel(channel, FAVORITES_CATEGORY_ID) },
-                                modifier = Modifier.firstIn("favorites", index)
-                            )
+
+            // -------------------------------------------------------- Reihen
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                if (continueItems.isNotEmpty()) {
+                    Column(Modifier.width(poster * 3 + 24.dp)) {
+                        RowTitle(t.vod.continueWatching)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            itemsIndexed(continueItems, key = { _, it -> it.key }) { _, item ->
+                                PosterCard(
+                                    title = cleanVodTitle(item.title),
+                                    subtitle = item.subtitle,
+                                    posterUrl = item.posterUrl,
+                                    progress = item.progress,
+                                    width = poster,
+                                    onClick = { onResume(item) }
+                                )
+                            }
                         }
                     }
                 }
-            }
-            if (vodFavorites.isNotEmpty()) {
-                item(key = "mylist") {
-                    HomeRow(t.vod.myList, vodFavorites.size, sizes) {
-                        itemsIndexed(vodFavorites, key = { _, it -> it.key }) { index, favorite ->
-                            PosterCard(
-                                title = cleanVodTitle(favorite.title),
-                                subtitle = "",
-                                posterUrl = favorite.posterUrl,
-                                progress = null,
-                                width = sizes.poster,
-                                onClick = { onOpenVodFavorite(favorite) },
-                                modifier = Modifier.firstIn("mylist", index)
-                            )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (favoriteChannels.isNotEmpty()) {
+                        Column {
+                            RowTitle(t.vod.favoriteChannels)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                itemsIndexed(favoriteChannels, key = { _, it -> "f" + it.id }) { _, channel ->
+                                    ChannelCard(channel, channelWidth, { onPlayChannel(channel, FAVORITES_CATEGORY_ID) })
+                                }
+                            }
+                        }
+                    }
+                    if (recent.isNotEmpty()) {
+                        Column {
+                            RowTitle(t.recentlyWatched)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                itemsIndexed(recent, key = { _, it -> "r" + it.id }) { _, channel ->
+                                    ChannelCard(channel, channelWidth, { onPlayChannel(channel, RECENT_CATEGORY_ID) })
+                                }
+                            }
                         }
                     }
                 }
@@ -160,45 +252,97 @@ fun HomeRows(
     }
 }
 
-private class RowSizes(
-    val poster: Dp,
-    val channel: Dp,
-    val side: Dp,
-    val gap: Dp,
-    val title: androidx.compose.ui.unit.TextUnit
-)
-
 @Composable
-private fun HomeRow(
-    title: String,
-    count: Int,
-    sizes: RowSizes,
-    content: LazyListScope.() -> Unit
+private fun RowTitle(title: String) {
+    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Brand.Accent)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Brand.TextPrimary)
+    }
+}
+
+/** Ein Knopf im Einstieg: orange der wichtigste, grau der zweite. */
+@Composable
+private fun HomeButton(
+    label: String,
+    icon: ImageVector?,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        onClick = onClick,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (primary) Brand.Accent else Brand.SurfaceHigh,
+            focusedContainerColor = if (primary) Brand.Accent else Brand.TextPrimary,
+            pressedContainerColor = Brand.AccentSoft,
+            contentColor = if (primary) Brand.Background else Brand.TextPrimary,
+            focusedContentColor = Brand.Background,
+            pressedContentColor = Brand.Background
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(border = BorderStroke(3.dp, Brand.AccentSoft), shape = shape)
+        ),
+        modifier = modifier.alsoTappable(onClick)
+    ) {
         Row(
-            Modifier.padding(start = sizes.side, bottom = 8.dp),
+            Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Ein kurzer Akzent vor dem Titel macht die Reihen auf einen Blick
-            // voneinander unterscheidbar.
-            Box(
-                Modifier
-                    .width(4.dp)
-                    .height(16.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Brand.Accent)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(title, fontSize = sizes.title, fontWeight = FontWeight.Bold, color = Brand.TextPrimary)
-            Spacer(Modifier.width(8.dp))
-            Text(count.toString(), fontSize = 12.sp, color = Brand.TextSecondary)
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = sizes.side),
-            horizontalArrangement = Arrangement.spacedBy(sizes.gap),
-            content = content
-        )
+    }
+}
+
+/** Ein kurzer Weg neben dem Einstieg: Symbol, Name, ein Satz. */
+@Composable
+private fun QuickCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        onClick = onClick,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Brand.Surface,
+            focusedContainerColor = Brand.Accent,
+            pressedContainerColor = Brand.Accent,
+            contentColor = Brand.TextPrimary,
+            focusedContentColor = Brand.Background,
+            pressedContentColor = Brand.Background
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        modifier = modifier.fillMaxWidth().alsoTappable(onClick)
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -318,22 +462,7 @@ private fun ChannelCard(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                // Kürzel hinter dem Logo: lädt das Logo nicht (oder gibt es keins),
-                // steht hier trotzdem etwas Erkennbares statt einer leeren Fläche.
-                Text(
-                    text = initialsOf(channel.name),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Brand.TextSecondary
-                )
-                if (!channel.logoUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = channel.logoUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize().padding(10.dp)
-                    )
-                }
+                LogoOrInitials(channel, 22.sp, Brand.TextSecondary, 10.dp)
             }
         }
         Spacer(Modifier.height(5.dp))
@@ -345,6 +474,28 @@ private fun ChannelCard(
             color = Brand.TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Das Senderlogo — oder, solange es fehlt oder nicht lädt, das Kürzel des
+ * Senders. Nie beides übereinander: das Kürzel verschwindet, sobald das Logo da ist.
+ */
+@Composable
+private fun LogoOrInitials(channel: Channel, size: TextUnit, color: Color, inset: Dp) {
+    var loaded by remember(channel.logoUrl) { mutableStateOf(false) }
+    if (!loaded) {
+        Text(text = initialsOf(channel.name), fontSize = size, fontWeight = FontWeight.Black, color = color)
+    }
+    if (!channel.logoUrl.isNullOrBlank()) {
+        AsyncImage(
+            model = channel.logoUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            onSuccess = { loaded = true },
+            onError = { loaded = false },
+            modifier = Modifier.fillMaxSize().padding(inset)
         )
     }
 }

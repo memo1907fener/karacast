@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -108,6 +109,7 @@ import com.safir.iptv.ui.components.restoreFocus
 import com.safir.iptv.ui.components.submitNow
 import com.safir.iptv.ui.i18n.LocalStrings
 import com.safir.iptv.ui.theme.Brand
+import com.safir.iptv.ui.components.AppNav
 import com.safir.iptv.util.asClock
 import com.safir.iptv.ui.player.PlayerHandoff
 import com.safir.iptv.util.buildPlayer
@@ -478,7 +480,11 @@ internal fun ThemedChannelsScreen(
         groupName = if (searchMode) {
             s.search
         } else {
-            categories.firstOrNull { it.id == selectedCategory }?.name ?: s.channels
+            categories.firstOrNull { it.id == selectedCategory }?.let { category ->
+                // „Deutschland · Sport“ für eine Kategorie unter ihrem Land.
+                val parent = category.parentId?.let { id -> categories.firstOrNull { it.id == id }?.name }
+                if (parent != null) "$parent · ${category.name}" else category.name
+            } ?: s.channels
         },
         channels = channels,
         nowNext = nowNextMap,
@@ -513,8 +519,15 @@ internal fun ThemedChannelsScreen(
             viewModel.consumeFocusTarget()
             viewModel.leaveSearch()
             viewModel.selectCategory(id)
-            jumpStaleList = if (sameGroup) null else channels
-            jumpTarget = id
+            if (categories.firstOrNull { it.id == id }?.expanded == false) {
+                // Erstes OK auf einem Land: seine Kategorien klappen darunter auf,
+                // und man bleibt in der Liste, um eine auszusuchen. Das zweite OK
+                // (oder ▶) geht wie gewohnt zu den Sendern.
+                viewModel.expandCountry(id)
+            } else {
+                jumpStaleList = if (sameGroup) null else channels
+                jumpTarget = id
+            }
         },
         onChannel = { channel ->
             // Erstes OK: in der Vorschau abspielen. Zweites OK auf denselben
@@ -924,7 +937,13 @@ private fun GroupChip(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = category.name,
+                // Land mit Kategorien: ▾ offen, ▸ zu. Die Kategorien selbst mit „›“ davor.
+                text = when {
+                    category.expanded == true -> "${category.name} ▾"
+                    category.expanded == false -> "${category.name} ▸"
+                    category.parentId != null -> "› ${category.name}"
+                    else -> category.name
+                },
                 fontSize = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1
@@ -1540,17 +1559,23 @@ private fun GroupRow(
             .alsoTappable(onClick = onClick)
             .onFocusChanged { if (it.isFocused) onFocused() }
     ) {
+        val child = category.parentId != null
         Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            Modifier.padding(start = if (child) 26.dp else 10.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (virtualIcon != null) {
                 Icon(virtualIcon, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
             }
+            // Ein Land mit Kategorien darunter: ▾ offen, ▸ zu.
+            category.expanded?.let { isOpen ->
+                Text(text = if (isOpen) "▾" else "▸", fontSize = 12.sp)
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
                 text = category.name,
-                fontSize = 14.sp,
+                fontSize = if (child) 13.sp else 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1739,39 +1764,55 @@ private fun NowInfo(channel: Channel?, nowNext: NowNext?, large: Boolean) {
 private fun ActionButtons(ui: LiveUi, modifier: Modifier = Modifier) {
     val s = LocalStrings.current
     val channel = ui.playing
-    Row(
+    // Zwei mal zwei statt vier nebeneinander: in der schmalen Vorschau-Spalte
+    // wären die Beschriftungen sonst abgeschnitten („Vo…“, „Fa…“).
+    Column(
         modifier.fillMaxWidth().focusRestorer(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ActionButton(
-            label = s.layout.fullscreen,
-            icon = Icons.Default.Fullscreen,
-            primary = true,
-            enabled = channel != null,
-            onClick = ui.onFullscreen,
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(ui.actionsRequester)
-                // ◀ zurück auf die Kanalzeile, von der man kam.
-                .focusProperties { left = ui.channelEntry() }
-        )
-        ActionButton(
-            label = s.favorite,
-            icon = if (channel?.isFavorite == true) Icons.Default.Star else Icons.Default.StarBorder,
-            primary = false,
-            enabled = channel != null,
-            onClick = ui.onFavoritePlaying,
-            modifier = Modifier.weight(1f)
-        )
-        ActionButton(
-            // Das Archiv steckt im Programmführer.
-            label = if (channel?.hasArchive == true) s.archive else s.guide,
-            icon = Icons.Default.DateRange,
-            primary = false,
-            enabled = true,
-            onClick = ui.onGuide,
-            modifier = Modifier.weight(1f)
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton(
+                label = s.layout.fullscreen,
+                icon = Icons.Default.Fullscreen,
+                primary = true,
+                enabled = channel != null,
+                onClick = ui.onFullscreen,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(ui.actionsRequester)
+                    // ◀ zurück auf die Kanalzeile, von der man kam.
+                    .focusProperties { left = ui.channelEntry() }
+            )
+            ActionButton(
+                label = s.favorite,
+                icon = if (channel?.isFavorite == true) Icons.Default.Star else Icons.Default.StarBorder,
+                primary = false,
+                enabled = channel != null,
+                onClick = ui.onFavoritePlaying,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionButton(
+                // Das Archiv steckt im Programmführer.
+                label = if (channel?.hasArchive == true) s.archive else s.guide,
+                icon = Icons.Default.DateRange,
+                primary = false,
+                enabled = true,
+                onClick = ui.onGuide,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusProperties { left = ui.channelEntry() }
+            )
+            ActionButton(
+                label = s.multiview.title,
+                icon = Icons.Default.GridView,
+                primary = false,
+                enabled = true,
+                onClick = { AppNav.openMultiview.tryEmit(Unit) },
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 

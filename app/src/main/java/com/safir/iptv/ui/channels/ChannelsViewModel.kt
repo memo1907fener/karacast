@@ -50,6 +50,13 @@ class ChannelsViewModel(
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
+    /**
+     * Welches Land in der Gruppenliste aufgeklappt ist: seine Kategorien stehen
+     * dann eingerückt darunter. null = von selbst (das Land der gewählten
+     * Kategorie), "" = keins.
+     */
+    private val _expandedCountry = MutableStateFlow<String?>(null)
+
     private val _nowNext = MutableStateFlow<Map<String, NowNext>>(emptyMap())
     val nowNext: StateFlow<Map<String, NowNext>> = _nowNext.asStateFlow()
 
@@ -88,15 +95,42 @@ class ChannelsViewModel(
 
     /** Provider categories with the three virtual ones pinned to the top. */
     val categories: StateFlow<List<Category>> =
-        combine(playlists.observeLiveCategories(), AppLocale.current) { provided, _ ->
+        combine(
+            playlists.observeLiveCategories(),
+            playlists.observeCountryChildren(),
+            _expandedCountry,
+            _selectedCategoryId,
+            AppLocale.current
+        ) { provided, children, expanded, selected, _ ->
             val t = AppLocale.strings
+            // Die klassische Ansicht kennt nur eine Ebene; dort bleibt es bei den Ländern.
+            val tree = settings.liveLayout != LiveLayout.CLASSIC
+            val opened = when {
+                !tree -> null
+                expanded != null -> expanded.takeIf { it.isNotEmpty() }
+                // Von selbst: das Land, in dem die gewählte Kategorie liegt.
+                else -> children.entries.firstOrNull { (_, list) -> list.any { it.id == selected } }?.key
+            }
             buildList {
                 add(Category(FAVORITES_CATEGORY_ID, t.favorites))
                 add(Category(RECENT_CATEGORY_ID, t.recentlyWatched))
                 add(Category(ALL_CATEGORY_ID, t.allChannels, provided.sumOf { it.channelCount }))
-                addAll(provided)
+                provided.forEach { category ->
+                    val inside = if (tree) children[category.id].orEmpty() else emptyList()
+                    if (inside.size > 1) {
+                        add(category.copy(expanded = category.id == opened))
+                        if (category.id == opened) addAll(inside)
+                    } else {
+                        add(category)
+                    }
+                }
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Klappt ein Land in der Gruppenliste auf; das zuvor offene geht dabei zu. */
+    fun expandCountry(id: String) {
+        _expandedCountry.value = id
+    }
 
     val channels: StateFlow<List<Channel>> =
         combine(_selectedCategoryId, _query) { categoryId, query -> categoryId to query }

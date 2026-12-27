@@ -177,6 +177,30 @@ class PlaylistRepository(
         }
     }
 
+    /**
+     * Was unter jedem Land steckt: „cty:DE“ → die einzelnen Kategorien des
+     * Anbieters, mit dem Rest ihres Namens („SPORT“, „FILME“). Damit lässt sich
+     * ein Land in der Gruppenliste aufklappen. Leer, wenn nicht nach Land
+     * zusammengefasst wird.
+     */
+    fun observeCountryChildren(): Flow<Map<String, List<Category>>> = combine(
+        observeCategories(),
+        settings.groupByCountry
+    ) { categories, byCountry ->
+        if (!byCountry) {
+            emptyMap()
+        } else {
+            categories
+                .filterNot { it.id.startsWith(GROUP_PREFIX) }
+                .mapNotNull { category ->
+                    val code = CountryGroups.codeOf(category.name) ?: return@mapNotNull null
+                    val parent = COUNTRY_PREFIX + code
+                    parent to category.copy(name = CountryGroups.subName(category.name), parentId = parent)
+                }
+                .groupBy({ it.first }, { it.second })
+        }
+    }
+
     fun observeChannels(categoryId: String): Flow<List<Channel>> {
         if (categoryId.startsWith(COUNTRY_PREFIX)) return observeCountry(categoryId.removePrefix(COUNTRY_PREFIX))
         // Re-reads the group on every edit, so membership, hidden channels and the

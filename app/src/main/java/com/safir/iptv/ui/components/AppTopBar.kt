@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.foundation.focusGroup
@@ -35,12 +34,14 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import com.safir.iptv.domain.model.Profile
 import com.safir.iptv.ui.channels.Clock
+import com.safir.iptv.ui.profiles.ProfileAvatar
 import com.safir.iptv.ui.i18n.LocalStrings
 import com.safir.iptv.ui.theme.Brand
 
 /** Die Bereiche, zwischen denen die Kopfleiste wechselt. */
-enum class TopTab { HOME, LIVE, MOVIES, SERIES, GUIDE }
+enum class TopTab { HOME, LIVE, MOVIES, SERIES, GUIDE, SETTINGS }
 
 /**
  * Die Kopfleiste über Live TV, Filmen, Serien und dem Programm.
@@ -56,10 +57,11 @@ fun AppTopBar(
     onTab: (TopTab) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
-    onMultiview: () -> Unit = {},
+    /** Das aktive Profil: sein Bild steht rechts und führt zu „Wer schaut?“. */
+    profile: Profile? = null,
+    profileName: String = "",
+    onProfile: () -> Unit = {},
     modifier: Modifier = Modifier,
-    /** Zusätzliche Knöpfe vor der Uhr — die Startseite setzt hier Profil, Zugang, Sprache ein. */
-    extra: (@Composable () -> Unit)? = null,
     /** Schmal (Handy): ohne Schriftzug, damit die Reiter Platz haben. */
     compact: Boolean = false
 ) {
@@ -86,10 +88,30 @@ fun AppTopBar(
         TopTabButton(s.series, active == TopTab.SERIES, activeRequester) { onTab(TopTab.SERIES) }
         TopTabButton(s.guide, active == TopTab.GUIDE, activeRequester) { onTab(TopTab.GUIDE) }
         Spacer(Modifier.weight(1f))
-        TopIcon(Icons.Default.GridView, s.multiview.title, onMultiview)
         TopIcon(Icons.Default.Search, s.search, onSearch)
-        TopIcon(Icons.Default.Settings, s.settings, onSettings)
-        extra?.invoke()
+        // In den Einstellungen ist das Zahnrad der „aktive Reiter“.
+        TopIcon(
+            Icons.Default.Settings,
+            s.settings,
+            onSettings,
+            active = active == TopTab.SETTINGS,
+            modifier = if (active == TopTab.SETTINGS) Modifier.focusRequester(activeRequester) else Modifier
+        )
+        if (profile != null) {
+            Surface(
+                onClick = onProfile,
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = Color.Transparent,
+                    focusedContainerColor = Brand.Accent,
+                    pressedContainerColor = Brand.Accent
+                ),
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(18.dp)),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+                modifier = Modifier.alsoTappable(onProfile)
+            ) {
+                Box(Modifier.padding(3.dp)) { ProfileAvatar(profile, profileName, 28.dp) }
+            }
+        }
         Spacer(Modifier.width(8.dp))
         Clock(large = !compact)
     }
@@ -156,20 +178,26 @@ private fun TopTabButton(label: String, active: Boolean, activeRequester: FocusR
 }
 
 @Composable
-private fun TopIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+private fun TopIcon(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+    modifier: Modifier = Modifier
+) {
     Surface(
         onClick = onClick,
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.08f),
+            containerColor = if (active) Brand.Accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
             focusedContainerColor = Brand.Accent,
             pressedContainerColor = Brand.Accent,
-            contentColor = Brand.TextSecondary,
+            contentColor = if (active) Brand.AccentSoft else Brand.TextSecondary,
             focusedContentColor = Brand.Background,
             pressedContentColor = Brand.Background
         ),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-        modifier = Modifier.alsoTappable(onClick)
+        modifier = modifier.alsoTappable(onClick)
     ) {
         Icon(icon, contentDescription = description, modifier = Modifier.padding(7.dp).size(18.dp))
     }
@@ -182,4 +210,12 @@ private fun TopIcon(icon: ImageVector, description: String, onClick: () -> Unit)
  */
 object TopBarSearch {
     val requests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+}
+
+/**
+ * Wege, die von überall aus gehen: ein Knopf tief in einem Bildschirm sagt hier
+ * Bescheid, die Navigation hört zu. Erspart, den Weg durch jede Ebene zu reichen.
+ */
+object AppNav {
+    val openMultiview = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 }

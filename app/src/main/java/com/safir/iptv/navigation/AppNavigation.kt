@@ -24,6 +24,7 @@ import com.safir.iptv.domain.model.LiveLayout
 import com.safir.iptv.ui.components.AppTopBar
 import com.safir.iptv.ui.components.TopBarSearch
 import com.safir.iptv.ui.components.TopTab
+import com.safir.iptv.ui.components.AppNav
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +58,9 @@ import com.safir.iptv.ui.settings.GroupsScreen
 import com.safir.iptv.ui.settings.SettingsScreen
 import com.safir.iptv.ui.update.UpdateGate
 import com.safir.iptv.ui.profiles.ProfilesScreen
+import com.safir.iptv.ui.profiles.displayName
+import com.safir.iptv.ui.i18n.LocalStrings
+import androidx.compose.ui.platform.LocalConfiguration
 import com.safir.iptv.ui.multiview.MultiviewScreen
 import com.safir.iptv.ui.vod.MoviesScreen
 import com.safir.iptv.ui.vod.SeriesDetailScreen
@@ -158,13 +162,24 @@ fun AppNavigation(
     // außerhalb der Navigation und bleibt beim Wechsel einfach stehen.
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
+    val modernHome by container.settings.homeRows.collectAsStateWithLifecycle()
+    val profiles by container.settings.profiles.collectAsStateWithLifecycle()
+    val activeProfileId by container.settings.activeProfileId.collectAsStateWithLifecycle()
+    val activeProfile = profiles.firstOrNull { it.id == activeProfileId } ?: profiles.firstOrNull()
     val topTab = when (route) {
+        // Die klassische Startseite hat ihre eigene Kopfzeile.
+        Routes.DASHBOARD -> if (modernHome) TopTab.HOME else null
+        Routes.SETTINGS -> TopTab.SETTINGS
         Routes.CHANNELS_PATTERN ->
             if (container.settings.liveLayout != LiveLayout.CLASSIC) TopTab.LIVE else null
         Routes.MOVIES -> TopTab.MOVIES
         Routes.SERIES, Routes.SERIES_DETAIL -> TopTab.SERIES
         Routes.GUIDE -> TopTab.GUIDE
         else -> null
+    }
+    // „Multiview“ aus Live TV und aus dem Player.
+    LaunchedEffect(Unit) {
+        AppNav.openMultiview.collect { navController.navigate(Routes.MULTIVIEW) }
     }
     fun openTab(tab: TopTab) {
         if (tab == topTab && route != Routes.SERIES_DETAIL) return
@@ -177,6 +192,7 @@ fun AppNavigation(
             TopTab.MOVIES -> Routes.MOVIES
             TopTab.SERIES -> Routes.SERIES
             TopTab.GUIDE -> Routes.GUIDE
+            TopTab.SETTINGS -> Routes.SETTINGS
         }
         // Nebeneinander statt übereinander: Zurück führt aus jedem Bereich zum Start.
         navController.navigate(target) {
@@ -196,14 +212,17 @@ fun AppNavigation(
                 active = topTab,
                 onTab = { openTab(it) },
                 onSearch = {
-                    if (topTab == TopTab.GUIDE) {
+                    if (topTab == TopTab.GUIDE || topTab == TopTab.HOME || topTab == TopTab.SETTINGS) {
                         navController.navigate(Routes.CHANNELS_SEARCH) { popUpTo(Routes.DASHBOARD) }
                     } else {
                         TopBarSearch.requests.tryEmit(Unit)
                     }
                 },
-                onSettings = { navController.navigate(Routes.SETTINGS) },
-                onMultiview = { navController.navigate(Routes.MULTIVIEW) }
+                onSettings = { openTab(TopTab.SETTINGS) },
+                profile = activeProfile,
+                profileName = activeProfile?.let { displayName(it, LocalStrings.current.profiles.defaultName) }.orEmpty(),
+                onProfile = { navController.navigate(Routes.PROFILES) },
+                compact = LocalConfiguration.current.screenHeightDp < 480
             )
         }
         NavHost(
@@ -477,6 +496,7 @@ fun AppNavigation(
                     },
                     onManageGroups = { navController.navigate(Routes.GROUPS) },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                    onOpenProfiles = { navController.navigate(Routes.PROFILES) },
                     onBack = { navController.popBackStack() }
                 )
             }

@@ -40,8 +40,8 @@ android {
         // (MainActivity.goImmersive) und die Zurück-Taste (Manifest,
         // enableOnBackInvokedCallback).
         targetSdk = 36
-        versionCode = 42
-        versionName = "1.20.0"
+        versionCode = 43
+        versionName = "2.0.0"
         vectorDrawables.useSupportLibrary = true
 
         // Wo die APK-Fassung nach Updates fragt. Steht hier und nicht im Code, weil

@@ -37,6 +37,21 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.BorderStroke
+import androidx.tv.material3.Border
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxHeight
+import kotlinx.coroutines.delay
+import com.safir.iptv.ui.i18n.AppLocale
+import com.safir.iptv.ui.i18n.AppLanguage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,7 +122,8 @@ fun SettingsScreen(
     onSourceSwitched: () -> Unit,
     onManageGroups: () -> Unit,
     onOpenAbout: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenProfiles: () -> Unit = {}
 ) {
     val t = LocalStrings.current
     val viewModel: SettingsViewModel = viewModel(factory = AppViewModelFactory)
@@ -118,10 +134,12 @@ fun SettingsScreen(
     val startOptions by viewModel.startOptions.collectAsStateWithLifecycle()
     val savedSources by viewModel.savedSources.collectAsStateWithLifecycle()
 
-    var page by rememberSaveable { mutableStateOf(SettingsPage.HUB) }
+    var group by rememberSaveable { mutableStateOf(SettingsGroup.ACCESS) }
     // Deliberately not a saveable: walking away from the child lock and coming
     // back has to ask for the code again, or the lock is only a speed bump.
     var unlocked by remember { mutableStateOf(false) }
+    // Die Reihenfolge der Kategorien ist eine lange Liste; sie erscheint erst auf Wunsch.
+    var showOrder by remember { mutableStateOf(false) }
 
     state.busyMessage?.let { busy ->
         Box(Modifier.fillMaxSize().background(Brand.Background)) {
@@ -130,89 +148,235 @@ fun SettingsScreen(
         return
     }
 
-    if (page == SettingsPage.HUB) {
-        SettingsHub(
-            hasCrash = state.lastCrash != null,
-            parentalOn = state.parentalEnabled,
-            onOpen = { page = it },
-            onOpenAbout = onOpenAbout,
-            onBack = onBack
+    val groups = remember(t) {
+        listOf(
+            Triple(SettingsGroup.ACCESS, t.home2.groupAccess, t.home2.groupAccessHint),
+            Triple(SettingsGroup.PLAYBACK, t.home2.groupPlayback, t.home2.groupPlaybackHint),
+            Triple(SettingsGroup.LOOK, t.home2.groupLook, t.home2.groupLookHint),
+            Triple(SettingsGroup.PEOPLE, t.home2.groupPeople, t.home2.groupPeopleHint),
+            Triple(SettingsGroup.PLUGINS, t.jellyfin.tile, t.home2.groupPluginsHint),
+            Triple(SettingsGroup.APP, t.home2.groupApp, t.home2.groupAppHint)
         )
-        return
+    }
+    val selectedRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(150)
+        runCatching { selectedRequester.requestFocus() }
     }
 
-    val title = when (page) {
-        SettingsPage.SOURCE -> t.hub.source
-        SettingsPage.PLAYBACK -> t.hub.playback
-        SettingsPage.DISPLAY -> t.hub.display
-        SettingsPage.PARENTAL -> t.parental.title
-        SettingsPage.GROUPS -> t.hub.groups
-        SettingsPage.ORDER -> t.hub.order
-        SettingsPage.UPDATES -> t.hub.updates
-        SettingsPage.PANEL -> t.panel.title
-        SettingsPage.LICENSE -> t.license.section
-        SettingsPage.BACKUP -> t.backup.title
-        SettingsPage.ACCOUNT -> t.hub.account
-        SettingsPage.PROBLEMS -> t.hub.problems
-        SettingsPage.PLUGINS -> t.jellyfin.tile
-        SettingsPage.HUB -> t.settings
-    }
-
-    val closePage = {
-        unlocked = false
-        page = SettingsPage.HUB
-    }
-
-    // The remote's own Back key. Without this it reaches the navigation graph, which
-    // pops the whole settings screen — so one press inside "Display" landed on the
-    // home screen instead of back on the tiles. A BackHandler gets it first.
-    BackHandler(enabled = true, onBack = closePage)
-
-    SettingsPageFrame(title = title, onClose = closePage) {
-        when (page) {
-            SettingsPage.SOURCE -> {
-                SourceSection(state, viewModel, onEditSource)
-                Spacer(Modifier.height(20.dp))
-                SavedSourcesSection(
-                    sources = savedSources,
-                    activeId = state.source?.id,
-                    onSwitch = { viewModel.switchSource(it, onSourceSwitched) },
-                    onRemove = viewModel::removeSource,
-                    onAdd = onAddSource
+    // Zwei Spalten: links die sechs Bereiche, rechts der gewählte. Wer links mit
+    // den Pfeiltasten wandert, sieht rechts sofort den Inhalt; ▶ geht hinein,
+    // ◀ kommt auf den gewählten Bereich zurück.
+    Row(
+        Modifier
+            .fillMaxSize()
+            .background(Brand.Background)
+            .padding(start = 24.dp, end = 24.dp, bottom = 12.dp)
+    ) {
+        Column(
+            Modifier
+                .width(264.dp)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                t.settings,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Black,
+                color = Brand.TextPrimary,
+                modifier = Modifier.padding(start = 14.dp, top = 4.dp, bottom = 6.dp)
+            )
+            groups.forEach { (id, title, hint) ->
+                SettingsGroupRow(
+                    title = title,
+                    hint = hint,
+                    selected = id == group,
+                    onSelect = {
+                        if (group != id) {
+                            group = id
+                            unlocked = false
+                            showOrder = false
+                        }
+                    },
+                    modifier = if (id == group) Modifier.focusRequester(selectedRequester) else Modifier
                 )
             }
-            SettingsPage.PLAYBACK -> PlaybackSection(state, viewModel)
-            SettingsPage.DISPLAY -> DisplaySection(state, viewModel)
-            SettingsPage.PARENTAL -> ParentalSection(
-                state = state,
-                viewModel = viewModel,
-                categories = allCategories,
-                lockedIds = lockedIds,
-                unlocked = unlocked,
-                onUnlocked = { unlocked = true }
-            )
-
-            SettingsPage.GROUPS -> GroupsSection(state, viewModel, startOptions, onManageGroups)
-            SettingsPage.ORDER -> OrderSection(categories, viewModel)
-            SettingsPage.UPDATES -> UpdatesSection(state, viewModel)
-            SettingsPage.PANEL -> PanelSection(state, viewModel)
-            SettingsPage.LICENSE -> LicenseSection()
-            SettingsPage.BACKUP -> BackupPage(onRestored = onSourceSwitched)
-            SettingsPage.ACCOUNT -> AccountSection(viewModel, onDisconnected)
-            SettingsPage.PROBLEMS -> ProblemsSection(state, viewModel)
-            SettingsPage.PLUGINS -> JellyfinSection()
-            SettingsPage.HUB -> Unit
         }
+        Spacer(Modifier.width(20.dp))
+        key(group) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusProperties {
+                        exit = { direction ->
+                            if (direction == FocusDirection.Left) selectedRequester else FocusRequester.Default
+                        }
+                    }
+                    .focusGroup()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 4.dp, bottom = 24.dp)
+            ) {
+                val gap = @Composable { Spacer(Modifier.height(16.dp)) }
+                when (group) {
+                    SettingsGroup.ACCESS -> {
+                        SourceSection(state, viewModel, onEditSource)
+                        gap()
+                        SavedSourcesSection(
+                            sources = savedSources,
+                            activeId = state.source?.id,
+                            onSwitch = { viewModel.switchSource(it, onSourceSwitched) },
+                            onRemove = viewModel::removeSource,
+                            onAdd = onAddSource
+                        )
+                        gap()
+                        GroupsSection(state, viewModel, startOptions, onManageGroups)
+                        gap()
+                        if (showOrder) {
+                            OrderSection(categories, viewModel)
+                        } else {
+                            SettingsCard(title = t.categoryOrder) {
+                                Text(
+                                    t.categoryOrderHint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Brand.TextSecondary
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                TvButton(onClick = { showOrder = true }) { Text(t.hub.order) }
+                            }
+                        }
+                        if (!BuildConfig.PLAY_STORE) {
+                            gap()
+                            PanelSection(state, viewModel)
+                        }
+                    }
 
-        Spacer(Modifier.height(20.dp))
-        state.message?.let { StatusBanner(it, Brand.Live) }
-        state.error?.let { StatusBanner(it, Brand.Danger) }
-        Spacer(Modifier.height(32.dp))
-        Text(
-            t.disclaimer,
-            style = MaterialTheme.typography.labelSmall,
-            color = Brand.TextSecondary
-        )
+                    SettingsGroup.PLAYBACK -> PlaybackSection(state, viewModel)
+
+                    SettingsGroup.LOOK -> {
+                        DisplaySection(state, viewModel)
+                        gap()
+                        LanguageSection()
+                    }
+
+                    SettingsGroup.PEOPLE -> {
+                        SettingsCard(title = t.home2.profilesOpen) {
+                            Text(
+                                t.home2.profilesHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Brand.TextSecondary
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            TvButton(onClick = onOpenProfiles) { Text(t.home2.profilesOpen) }
+                        }
+                        gap()
+                        ParentalSection(
+                            state = state,
+                            viewModel = viewModel,
+                            categories = allCategories,
+                            lockedIds = lockedIds,
+                            unlocked = unlocked,
+                            onUnlocked = { unlocked = true }
+                        )
+                    }
+
+                    SettingsGroup.PLUGINS -> JellyfinSection()
+
+                    SettingsGroup.APP -> {
+                        if (!BuildConfig.PLAY_STORE) {
+                            UpdatesSection(state, viewModel)
+                            gap()
+                        }
+                        LicenseSection()
+                        gap()
+                        BackupPage(onRestored = onSourceSwitched)
+                        gap()
+                        AccountSection(viewModel, onDisconnected)
+                        if (state.lastCrash != null) {
+                            gap()
+                            ProblemsSection(state, viewModel)
+                        }
+                        gap()
+                        TvButton(onClick = onOpenAbout) { Text(t.hub.about) }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                state.message?.let { StatusBanner(it, Brand.Live) }
+                state.error?.let { StatusBanner(it, Brand.Danger) }
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    t.disclaimer,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Brand.TextSecondary
+                )
+            }
+        }
+    }
+}
+
+/** Die sechs Bereiche der Einstellungen. */
+private enum class SettingsGroup { ACCESS, PLAYBACK, LOOK, PEOPLE, PLUGINS, APP }
+
+/** Ein Bereich in der linken Spalte: gewählt = orange, beim Anwählen wechselt rechts der Inhalt. */
+@Composable
+private fun SettingsGroupRow(
+    title: String,
+    hint: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        onClick = onSelect,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Brand.Accent else Color.Transparent,
+            focusedContainerColor = if (selected) Brand.Accent else Brand.SurfaceHigh,
+            pressedContainerColor = Brand.Accent,
+            contentColor = if (selected) Brand.Background else Brand.TextPrimary,
+            focusedContentColor = if (selected) Brand.Background else Brand.TextPrimary,
+            pressedContentColor = Brand.Background
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(border = BorderStroke(2.dp, Brand.AccentSoft), shape = shape)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { if (it.isFocused) onSelect() }
+            .alsoTappable(onSelect)
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(hint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Die Sprache der App — stand früher nur auf der Startseite. */
+@Composable
+private fun LanguageSection() {
+    val t = LocalStrings.current
+    val context = LocalContext.current
+    val current by AppLocale.current.collectAsStateWithLifecycle()
+    SettingsCard(title = t.home2.language) {
+        Text(t.home2.languageHint, style = MaterialTheme.typography.bodySmall, color = Brand.TextSecondary)
+        Spacer(Modifier.height(10.dp))
+        AppLanguage.values().forEach { language ->
+            ChoiceRow(
+                title = language.label,
+                detail = language.flag,
+                selected = language == current,
+                onSelect = {
+                    AppLocale.set(language)
+                    (context.applicationContext as IptvApp).container.settings.language = language.tag
+                }
+            )
+            Spacer(Modifier.height(5.dp))
+        }
     }
 }
 

@@ -1,5 +1,8 @@
 package com.safir.iptv.ui.player
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.shape.CircleShape
+import com.safir.iptv.ui.components.AppNav
 import com.safir.iptv.util.PictureInPicture
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
@@ -260,6 +263,34 @@ fun PlayerScreen(
     // Der Player selbst ist die Wahrheit: läuft er, ist der Kreis weg, auch wenn
     // irgendwo ein „lädt“ hängen geblieben ist.
     var showSpinner by remember { mutableStateOf(false) }
+
+    // Die Anzeige „Verbindung stabil · 12 s Vorrat“ in der Infoleiste. Nur
+    // gemessen, solange die Leiste zu sehen ist.
+    var reserveSec by remember { mutableIntStateOf(0) }
+    var buffering by remember { mutableStateOf(false) }
+    LaunchedEffect(state.infoVisible) {
+        while (state.infoVisible) {
+            reserveSec = (exoPlayer.totalBufferedDuration / 1000L).toInt().coerceIn(0, 999)
+            buffering = exoPlayer.playbackState == Player.STATE_BUFFERING
+            delay(1_000L)
+        }
+    }
+    val connection: String
+    val connectionColor: Color
+    when {
+        state.recovering || state.error != null -> {
+            connection = s.home2.connectionLost
+            connectionColor = Color(0xFFE23B2E)
+        }
+        buffering || reserveSec < 2 -> {
+            connection = "${s.home2.connectionWeak} · ${s.home2.reserve(reserveSec)}"
+            connectionColor = Color(0xFFE6B822)
+        }
+        else -> {
+            connection = "${s.home2.connectionGood} · ${s.home2.reserve(reserveSec)}"
+            connectionColor = Color(0xFF3FAE4B)
+        }
+    }
     LaunchedEffect(state.isBuffering) {
         if (!state.isBuffering) {
             showSpinner = false
@@ -598,7 +629,24 @@ fun PlayerScreen(
         ) {
             InfoBar(
                 state = state,
-                actions = listOf(
+                connection = connection,
+                connectionColor = connectionColor,
+                actions = listOfNotNull(
+                    // Die Wege, die man beim Schauen am häufigsten braucht, stehen
+                    // sichtbar in einer Zeile — nicht hinter einer Taste, die man kennen muss.
+                    if (archiveStartMs == 0L) {
+                        ColorAction(
+                            key = null,
+                            glyph = "☰",
+                            label = s.home2.channelList,
+                            onSelect = {
+                                viewModel.setColorBarVisible(false)
+                                viewModel.setChannelListVisible(true)
+                            }
+                        )
+                    } else {
+                        null
+                    },
                     ColorAction(
                         key = ColorKey.RED,
                         label = s.colors.previousChannel,
@@ -630,6 +678,18 @@ fun PlayerScreen(
                             viewModel.setColorBarVisible(false)
                             viewModel.showOptionsPage(OptionsPage.ASPECT)
                         }
+                    ),
+                    ColorAction(
+                        key = null,
+                        glyph = "▦",
+                        label = s.multiview.title,
+                        onSelect = { AppNav.openMultiview.tryEmit(Unit) }
+                    ),
+                    ColorAction(
+                        key = null,
+                        glyph = if (state.channel?.isFavorite == true) "★" else "☆",
+                        label = s.favorite,
+                        onSelect = viewModel::toggleFavorite
                     ),
                     ColorAction(
                         key = null,
@@ -700,6 +760,8 @@ private fun PlaybackClock(modifier: Modifier = Modifier) {
 @Composable
 private fun InfoBar(
     state: PlayerUiState,
+    connection: String,
+    connectionColor: Color,
     actions: List<ColorAction>,
     actionsFocused: Boolean
 ) {
@@ -797,6 +859,25 @@ private fun InfoBar(
             }
 
             Column(horizontalAlignment = Alignment.End) {
+                // Wie gut die Leitung gerade ist — und wie viele Sekunden Bild
+                // schon geladen bereitliegen.
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(connectionColor))
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = connection,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = state.position,
                     style = MaterialTheme.typography.labelMedium,

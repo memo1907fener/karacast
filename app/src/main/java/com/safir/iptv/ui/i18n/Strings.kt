@@ -334,6 +334,7 @@ data class Strings(
     val profiles: ProfileStrings = ProfileStrings(),
     val multiview: MultiviewStrings = MultiviewStrings(),
     val jellyfin: JellyfinStrings = JellyfinStrings(),
+    val home2: Home2Strings = Home2Strings(),
     val panel: PanelStrings = PanelStrings(),
     val license: LicenseStrings = LicenseStrings(),
     val play: PlayStrings = PlayStrings(),
@@ -576,6 +577,35 @@ data class LicenseStrings(
  * skip and should not want to: a television that installs software without anyone
  * agreeing is a television nobody should own.
  */
+data class Home2Strings(
+    val multiviewHint: String = "2 oder 4 Sender gleichzeitig",
+    val nowOn: String = "Was läuft jetzt",
+    val nowOnHint: String = "Das Programm aller Sender",
+    val language: String = "Sprache",
+    val languageHint: String = "Die Sprache der App.",
+    val profilesOpen: String = "Profile verwalten",
+    val profilesHint: String = "Jedes Profil hat eigene Favoriten, eigenes „Weiterschauen“ und eigenen Verlauf.",
+    val groupAccess: String = "Zugang & Sender",
+    val groupAccessHint: String = "Anbieter, Senderliste, Gruppen",
+    val groupPlayback: String = "Wiedergabe",
+    val groupPlaybackHint: String = "Stabilität, Puffer, Ton",
+    val groupLook: String = "Aussehen",
+    val groupLookHint: String = "Startseite, Live-TV-Ansicht, Sprache",
+    val groupPeople: String = "Profile & Kinder",
+    val groupPeopleHint: String = "Wer schaut, Kindersicherung",
+    val groupPluginsHint: String = "Jellyfin",
+    val groupApp: String = "App",
+    val groupAppHint: String = "Updates, Lizenz, Sicherung",
+    val connectionGood: String = "Verbindung stabil",
+    val connectionWeak: String = "Schwache Verbindung",
+    val connectionLost: String = "Verbinde neu …",
+    val reserve: (Int) -> String = { "$it s Vorrat" },
+    val channelList: String = "Senderliste",
+    val audioSubs: String = "Ton & Untertitel",
+    val picture: String = "Bildformat",
+    val all: String = "Alle"
+)
+
 data class JellyfinStrings(
     val tile: String = "Plugins",
     val tileHint: String = "Jellyfin für Filme und Serien",
@@ -1345,6 +1375,34 @@ private val Turkish = Strings(
             "sonrası. Lisans metinleri ve FFmpeg kütüphanelerinin kaynak kodu talep " +
             "üzerine verilir."
     ),
+    home2 = Home2Strings(
+        multiviewHint = "Aynı anda 2 veya 4 kanal",
+        nowOn = "Şimdi ne var",
+        nowOnHint = "Tüm kanalların yayın akışı",
+        language = "Dil",
+        languageHint = "Uygulamanın dili.",
+        profilesOpen = "Profilleri yönet",
+        profilesHint = "Her profilin kendi favorileri, kendi “izlemeye devam et” listesi ve geçmişi vardır.",
+        groupAccess = "Erişim ve kanallar",
+        groupAccessHint = "Sağlayıcı, kanal listesi, gruplar",
+        groupPlayback = "Oynatma",
+        groupPlaybackHint = "Kararlılık, tampon, ses",
+        groupLook = "Görünüm",
+        groupLookHint = "Ana sayfa, canlı TV görünümü, dil",
+        groupPeople = "Profiller ve çocuklar",
+        groupPeopleHint = "Kim izliyor, çocuk kilidi",
+        groupPluginsHint = "Jellyfin",
+        groupApp = "Uygulama",
+        groupAppHint = "Güncellemeler, lisans, yedek",
+        connectionGood = "Bağlantı kararlı",
+        connectionWeak = "Zayıf bağlantı",
+        connectionLost = "Yeniden bağlanıyor …",
+        reserve = { "$it sn tampon" },
+        channelList = "Kanal listesi",
+        audioSubs = "Ses ve altyazı",
+        picture = "Görüntü biçimi",
+        all = "Tümü"
+    ),
     jellyfin = JellyfinStrings(
         tile = "Eklentiler",
         tileHint = "Filmler ve diziler için Jellyfin",
@@ -2055,6 +2113,34 @@ private val English = Strings(
             "LGPL 2.1 or later. The licence texts and the source of the FFmpeg libraries " +
             "are available on request."
     ),
+    home2 = Home2Strings(
+        multiviewHint = "2 or 4 channels at once",
+        nowOn = "What's on now",
+        nowOnHint = "The guide for all channels",
+        language = "Language",
+        languageHint = "The language of the app.",
+        profilesOpen = "Manage profiles",
+        profilesHint = "Each profile has its own favourites, its own “keep watching” and its own history.",
+        groupAccess = "Access & channels",
+        groupAccessHint = "Provider, channel list, groups",
+        groupPlayback = "Playback",
+        groupPlaybackHint = "Stability, buffer, sound",
+        groupLook = "Appearance",
+        groupLookHint = "Home screen, Live TV view, language",
+        groupPeople = "Profiles & kids",
+        groupPeopleHint = "Who's watching, parental lock",
+        groupPluginsHint = "Jellyfin",
+        groupApp = "App",
+        groupAppHint = "Updates, licence, backup",
+        connectionGood = "Connection stable",
+        connectionWeak = "Weak connection",
+        connectionLost = "Reconnecting …",
+        reserve = { "$it s buffered" },
+        channelList = "Channel list",
+        audioSubs = "Audio & subtitles",
+        picture = "Picture format",
+        all = "All"
+    ),
     jellyfin = JellyfinStrings(
         tile = "Plugins",
         tileHint = "Jellyfin for films and series",
@@ -2755,6 +2841,34 @@ private val Arabic = Strings(
             "وJetpack Compose وCompose for TV وRoom وOkHttp وCoil — جميعها برخصة " +
             "Apache 2.0 — إضافة إلى FFmpeg عبر NextLib برخصة LGPL 2.1 أو ما بعدها. " +
             "نصوص الرخص والشيفرة المصدرية لمكتبات FFmpeg متاحة عند الطلب."
+    ),
+    home2 = Home2Strings(
+        multiviewHint = "قناتان أو 4 قنوات في آن واحد",
+        nowOn = "ماذا يُعرض الآن",
+        nowOnHint = "دليل البرامج لكل القنوات",
+        language = "اللغة",
+        languageHint = "لغة التطبيق.",
+        profilesOpen = "إدارة الملفات",
+        profilesHint = "لكل ملف مفضلاته وقائمة المتابعة وسجله الخاص.",
+        groupAccess = "الوصول والقنوات",
+        groupAccessHint = "المزوّد، قائمة القنوات، المجموعات",
+        groupPlayback = "التشغيل",
+        groupPlaybackHint = "الثبات، المخزون، الصوت",
+        groupLook = "المظهر",
+        groupLookHint = "الشاشة الرئيسية، عرض البث، اللغة",
+        groupPeople = "الملفات والأطفال",
+        groupPeopleHint = "من يشاهد، قفل الأطفال",
+        groupPluginsHint = "Jellyfin",
+        groupApp = "التطبيق",
+        groupAppHint = "التحديثات، الترخيص، النسخ الاحتياطي",
+        connectionGood = "الاتصال مستقر",
+        connectionWeak = "اتصال ضعيف",
+        connectionLost = "جارٍ إعادة الاتصال …",
+        reserve = { "$it ث مخزون" },
+        channelList = "قائمة القنوات",
+        audioSubs = "الصوت والترجمة",
+        picture = "صيغة الصورة",
+        all = "الكل"
     ),
     jellyfin = JellyfinStrings(
         tile = "الإضافات",

@@ -62,6 +62,7 @@ import com.safir.iptv.ui.components.AppTopBar
 import com.safir.iptv.ui.components.TopTab
 import androidx.compose.material.icons.filled.GridView
 import com.safir.iptv.domain.model.Channel
+import com.safir.iptv.domain.model.Program
 import com.safir.iptv.domain.model.Profile
 import com.safir.iptv.ui.profiles.ProfileAvatar
 import com.safir.iptv.ui.profiles.displayName
@@ -124,8 +125,16 @@ fun DashboardScreen(
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     // In den Einstellungen wählbar: modern mit Reihen oder klassisch mit Kacheln.
     val rowsWanted by container.settings.homeRows.collectAsStateWithLifecycle()
-    val hasRows = rowsWanted && (continueItems.isNotEmpty() || recent.isNotEmpty() ||
-        favoriteChannels.isNotEmpty() || vodFavorites.isNotEmpty())
+    // Was auf dem zuletzt gesehenen Sender gerade läuft — für den Einstieg oben.
+    var lastNow by remember { mutableStateOf<Program?>(null) }
+    val lastEpgId = recent.firstOrNull()?.epgId
+    LaunchedEffect(lastEpgId) {
+        lastNow = if (lastEpgId.isNullOrBlank()) {
+            null
+        } else {
+            runCatching { container.epgRepository.nowNext(listOf(lastEpgId))[lastEpgId]?.now }.getOrNull()
+        }
+    }
     val scope = rememberCoroutineScope()
 
     val liveFocus = remember { FocusRequester() }
@@ -135,7 +144,7 @@ fun DashboardScreen(
     // Auch nach dem Wechsel zwischen den beiden Aufteilungen: die Reihen kommen
     // einen Moment nach dem ersten Bild aus der Datenbank, und mit der alten
     // Kachel ginge sonst der Fokus verloren.
-    LaunchedEffect(hasRows) {
+    LaunchedEffect(rowsWanted) {
         delay(120)
         runCatching { liveFocus.requestFocus() }
     }
@@ -143,51 +152,20 @@ fun DashboardScreen(
     Box(Modifier.fillMaxSize().background(Brand.Background)) {
         Column(Modifier.fillMaxSize()) {
 
-            if (hasRows) {
-                // Modern: dieselbe Kopfleiste wie in Live TV, Filmen und Serien —
-                // mit Profil, Zugang und Sprache rechts — und darunter die Reihen.
-                val compact = LocalConfiguration.current.screenHeightDp < 480
-                AppTopBar(
-                    active = TopTab.HOME,
-                    onTab = { tab ->
-                        when (tab) {
-                            TopTab.HOME -> Unit
-                            TopTab.LIVE -> onOpenLive()
-                            TopTab.MOVIES -> onOpenMovies()
-                            TopTab.SERIES -> onOpenSeries()
-                            TopTab.GUIDE -> onOpenGuide()
-                        }
-                    },
-                    onSearch = onOpenSearch,
-                    onSettings = onOpenSettings,
-                    onMultiview = onOpenMultiview,
-                    compact = compact,
-                    extra = {
-                        if (sources.size > 1) {
-                            HeaderIcon(Icons.Default.Dns, onClick = { sourcesOpen = true })
-                        }
-                        HeaderIcon(null, onClick = onOpenProfiles) {
-                            ProfileAvatar(
-                                activeProfile,
-                                displayName(activeProfile, s.profiles.defaultName),
-                                22.dp
-                            )
-                        }
-                        HeaderIcon(null, onClick = { languageOpen = true }) {
-                            Text(language.flag, fontSize = 16.sp)
-                        }
-                    },
-                    modifier = Modifier.padding(top = if (compact) 4.dp else 12.dp)
-                )
-                Spacer(Modifier.height(if (compact) 6.dp else 16.dp))
-                HomeRows(
+            if (rowsWanted) {
+                // Modern: die Kopfleiste kommt von der Navigation (dieselbe wie in
+                // Live TV, Filmen und Serien); hier steht nur der Inhalt.
+                ModernHome(
+                    last = recent.firstOrNull(),
+                    lastNow = lastNow,
                     continueItems = continueItems,
-                    recent = recent,
                     favoriteChannels = favoriteChannels,
-                    vodFavorites = vodFavorites,
-                    onResume = onResume,
+                    recent = recent,
                     onPlayChannel = onPlayChannel,
-                    onOpenVodFavorite = onOpenVodFavorite,
+                    onResume = onResume,
+                    onOpenLive = onOpenLive,
+                    onOpenMultiview = onOpenMultiview,
+                    onOpenGuide = onOpenGuide,
                     firstFocus = liveFocus,
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 )

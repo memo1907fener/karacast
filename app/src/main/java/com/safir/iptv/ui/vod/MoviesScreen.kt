@@ -1,5 +1,8 @@
 package com.safir.iptv.ui.vod
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -115,6 +118,19 @@ fun MoviesScreen(
     val previewMovie = focusedMovie ?: shown.firstOrNull()
     LaunchedEffect(previewMovie?.id) { previewMovie?.let(viewModel::preview) }
 
+    // OK auf einem Cover führt zu den Knöpfen rechts in der Vorschau (Abspielen,
+    // Trailer, Merken) — kein Fenster mehr, das sich darüberlegt. Zurück geht von
+    // dort wieder zu den Covern, nicht aus den Filmen hinaus.
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val actionsRequester = remember { FocusRequester() }
+    var inActions by remember { mutableStateOf(false) }
+    BackHandler(enabled = inActions) { focusManager.moveFocus(FocusDirection.Left) }
+    val openMovie: (Movie) -> Unit = { movie ->
+        focusedMovie = movie
+        runCatching { actionsRequester.requestFocus() }
+    }
+
     // Die Suche und die eigenen Regale vor den Kategorien des Anbieters: wer
     // schon weiß, was er will, soll nicht an hundert Kategorien vorbei müssen.
     val categories = remember(state.categories, continueItems.isNotEmpty(), t) {
@@ -159,7 +175,46 @@ fun MoviesScreen(
                                 ?.let { "★ $it" }
                         ).joinToString("  ·  "),
                         plot = detail?.plot,
-                        footer = t.vod.gridHint
+                        footer = t.vod.gridHint,
+                        actions = {
+                            val resumeMs = continueItems
+                                .firstOrNull { it.key == previewMovie.resumeKey }?.positionMs ?: 0L
+                            val isFavorite = favorites.any { it.id == previewMovie.id }
+                            Column(
+                                Modifier.onFocusChanged { inActions = it.hasFocus },
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                PanelButton(
+                                    label = if (resumeMs > 0L) {
+                                        t.vod.continueAt(resumeMs.asTimeLabel())
+                                    } else {
+                                        t.vod.play
+                                    },
+                                    primary = true,
+                                    onClick = { onPlay(previewMovie, resumeMs) },
+                                    modifier = Modifier.focusRequester(actionsRequester)
+                                )
+                                if (resumeMs > 0L) {
+                                    PanelButton(t.vod.playFromStart, false, { onPlay(previewMovie, 0L) })
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (Trailer.url(detail?.trailer) != null) {
+                                        PanelButton(
+                                            t.vod.trailer,
+                                            false,
+                                            { Trailer.open(context, detail?.trailer, t.vod.noTrailerApp) },
+                                            Modifier.weight(1f)
+                                        )
+                                    }
+                                    PanelButton(
+                                        if (isFavorite) t.vod.removeFavorite else t.vod.addFavorite,
+                                        false,
+                                        { viewModel.toggleFavorite(previewMovie) },
+                                        Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
                     )
                 } else {
                     CatalogPreview(posterUrl = null, title = null, facts = null, plot = null, footer = t.vod.gridHint)
@@ -175,7 +230,7 @@ fun MoviesScreen(
                     error = state.error,
                     resultCount = state.results.size
                 ) {
-                    MovieGrid(sortedResults, viewModel::open, onFocusMovie)
+                    MovieGrid(sortedResults, openMovie, onFocusMovie)
                 }
 
                 VOD_CONTINUE_CATEGORY_ID -> {
@@ -190,7 +245,7 @@ fun MoviesScreen(
                     if (favorites.isEmpty()) {
                         EmptyState(title = t.vod.noFavorites, message = t.vod.favoritesHint)
                     } else {
-                        MovieGrid(favorites, viewModel::open, onFocusMovie)
+                        MovieGrid(favorites, openMovie, onFocusMovie)
                     }
                 }
 
@@ -206,7 +261,7 @@ fun MoviesScreen(
                             emptyMessage = t.vod.emptyCategory
                         )
                     } else {
-                        MovieGrid(sortedMovies, viewModel::open, onFocusMovie)
+                        MovieGrid(sortedMovies, openMovie, onFocusMovie)
                     }
                 }
             }

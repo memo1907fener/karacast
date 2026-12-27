@@ -1,5 +1,7 @@
 package com.safir.iptv.ui.player
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +58,8 @@ data class ColorAction(
     val label: String,
     val detail: String = "",
     val enabled: Boolean = true,
+    /** For entries without a colour: the sign in front of the label. "⋯" when null. */
+    val glyph: String? = null,
     val onSelect: () -> Unit
 )
 
@@ -107,7 +111,12 @@ fun ColorBar(
             )
             Spacer(Modifier.height(10.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Scrolls sideways: on a phone the entries do not all fit, and the focus
+        // pulls the one it lands on into view.
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             actions.forEachIndexed { index, action ->
                 ColorEntry(
                     action = action,
@@ -135,11 +144,11 @@ private fun ColorEntry(action: ColorAction, modifier: Modifier = Modifier) {
         modifier = modifier.alsoTappable({ if (action.enabled) action.onSelect() })
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (action.key == null) {
-                Text(text = "⋯", style = MaterialTheme.typography.labelLarge)
+                Text(text = action.glyph ?: "⋯", style = MaterialTheme.typography.labelLarge)
             } else {
                 Box(
                     Modifier

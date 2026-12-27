@@ -1,5 +1,6 @@
 package com.safir.iptv.ui.vod
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusGroup
@@ -332,7 +333,9 @@ fun CatalogPreview(
     facts: String?,
     plot: String?,
     footer: String,
-    progress: Float? = null
+    progress: Float? = null,
+    /** Knöpfe unten in der Vorschau (Abspielen, Trailer, Merken) — statt des Hinweises. */
+    actions: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     Box(Modifier.fillMaxSize()) {
         if (!posterUrl.isNullOrBlank()) {
@@ -362,7 +365,7 @@ fun CatalogPreview(
             Row {
                 Box(
                     Modifier
-                        .width(104.dp)
+                        .width(if (actions != null) 84.dp else 104.dp)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Brand.SurfaceHigh)
@@ -398,6 +401,25 @@ fun CatalogPreview(
                     }
                 }
             }
+            if (actions != null) {
+                // Die Knöpfe behalten immer ihren Platz; die Beschreibung bekommt,
+                // was übrig ist, und wird notfalls abgeschnitten (kleine Bildschirme).
+                Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp).clipToBounds()) {
+                    if (!plot.isNullOrBlank()) {
+                        Text(
+                            text = plot,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp,
+                            color = Color(0xFFC9D1E0),
+                            maxLines = 7,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                actions()
+                return@Column
+            }
             if (!plot.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Text(
@@ -412,6 +434,41 @@ fun CatalogPreview(
             Spacer(Modifier.weight(1f))
             Text(text = footer, fontSize = 11.sp, color = Brand.TextSecondary, maxLines = 2)
         }
+    }
+}
+
+/** Ein Knopf in der Vorschau: volle Breite, der wichtigste orange. */
+@Composable
+fun PanelButton(
+    label: String,
+    primary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Surface(
+        onClick = onClick,
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (primary) Brand.Accent else Color.White.copy(alpha = 0.12f),
+            focusedContainerColor = if (primary) Brand.TextPrimary else Brand.Accent,
+            pressedContainerColor = Brand.AccentSoft,
+            contentColor = if (primary) Brand.Background else Brand.TextPrimary,
+            focusedContentColor = Brand.Background,
+            pressedContentColor = Brand.Background
+        ),
+        shape = ClickableSurfaceDefaults.shape(shape),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        modifier = modifier.fillMaxWidth().alsoTappable(onClick)
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+        )
     }
 }
 
