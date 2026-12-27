@@ -43,6 +43,7 @@ data class SettingsUiState(
     val preferHls: Boolean = false,
     val bufferSeconds: Int = 8,
     val autoRecover: Boolean = true,
+    val smoothWeakLinks: Boolean = true,
     val pictureInPicture: Boolean = true,
     val audioLanguage: TrackLanguage = TrackLanguage.AUTO,
     val subtitleLanguage: TrackLanguage = TrackLanguage.AUTO,
@@ -276,6 +277,7 @@ class SettingsViewModel(
                     preferHls = settings.preferHls,
                     bufferSeconds = settings.bufferSeconds,
                     autoRecover = settings.autoRecover,
+                    smoothWeakLinks = settings.smoothWeakLinks,
                     pictureInPicture = settings.pictureInPicture,
                     audioLanguage = settings.audioLanguage,
                     subtitleLanguage = settings.subtitleLanguage,
@@ -542,6 +544,11 @@ class SettingsViewModel(
     fun setSubtitleLanguage(value: TrackLanguage) {
         settings.subtitleLanguage = value
         _state.update { it.copy(subtitleLanguage = value) }
+    }
+
+    fun setSmoothWeakLinks(value: Boolean) {
+        settings.smoothWeakLinks = value
+        _state.update { it.copy(smoothWeakLinks = value) }
     }
 
     fun setAutoRecover(value: Boolean) {

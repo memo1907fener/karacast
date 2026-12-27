@@ -202,6 +202,10 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.dash)
     implementation(libs.media3.exoplayer.rtsp)
+    // Smooth Streaming und RTMP: selten, aber manche Listen enthalten solche
+    // Adressen. Der Player erkennt beide von selbst, sobald die Module da sind.
+    implementation(libs.media3.exoplayer.smoothstreaming)
+    implementation(libs.media3.datasource.rtmp)
     implementation(libs.media3.ui)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.nextlib.media3ext)

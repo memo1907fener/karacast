@@ -576,6 +576,13 @@ private fun PlaybackSection(state: SettingsUiState, viewModel: SettingsViewModel
             checked = state.autoRecover,
             onToggle = { viewModel.setAutoRecover(!state.autoRecover) }
         )
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            title = t.recovery.smoothWeak,
+            subtitle = t.recovery.smoothWeakHint,
+            checked = state.smoothWeakLinks,
+            onToggle = { viewModel.setSmoothWeakLinks(!state.smoothWeakLinks) }
+        )
         // A television has no home screen to shrink into, so the switch would
         // promise something that never happens there.
         if (supportsPictureInPicture(LocalContext.current)) {

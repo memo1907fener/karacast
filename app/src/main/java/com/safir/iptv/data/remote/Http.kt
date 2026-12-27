@@ -122,6 +122,30 @@ object Http {
             .build()
     }
 
+    /**
+     * Der Draht für das, was abgespielt wird.
+     *
+     * Ein Live-Sender als `.ts` ist **ein einziger** HTTP-Aufruf, der so lange
+     * dauert, wie jemand zuschaut. Über den gewöhnlichen [client] lief er in
+     * dessen Gesamtlimit: nach genau drei Minuten brach OkHttp den Aufruf ab,
+     * der Player verband sich neu — alle drei Minuten ein Ruckler oder ein
+     * Ladekreis, bei jedem Sender, an jeder Leitung. Das sah nach einem
+     * schwachen Anbieter aus und war unser eigenes Limit.
+     *
+     * Hier gibt es kein Gesamtlimit. Bleibt die Leitung zwanzig Sekunden lang
+     * ganz still, gilt sie als tot (so lange darf ein Anbieter brauchen, um
+     * einen Sender erst anzuwerfen). HTTP/1.1, weil manche Anbieter-Server bei
+     * langen Antworten über HTTP/2 die Verbindung fallen lassen.
+     */
+    val streamClient: OkHttpClient by lazy {
+        client.newBuilder()
+            .callTimeout(0, TimeUnit.MILLISECONDS)
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .build()
+    }
+
     /** Weniger als das ist kein halber Programmführer, sondern Schrott. */
     private const val SALVAGE_MIN_BYTES = 64L * 1024L
 

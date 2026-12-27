@@ -92,6 +92,7 @@ import com.safir.iptv.ui.theme.Brand
 import com.safir.iptv.util.SleepTimer
 import com.safir.iptv.util.applyLanguagePreferences
 import com.safir.iptv.util.buildPlayer
+import com.safir.iptv.util.streamMediaItem
 import com.safir.iptv.util.repairSilentAudio
 import com.safir.iptv.util.asClock
 import kotlinx.coroutines.delay
@@ -133,7 +134,14 @@ fun PlayerScreen(
     val exoPlayer = remember {
         val player = handed?.player ?: run {
             val bufferMs = viewModel.bufferSeconds * 1_000
-            buildPlayer(context, minBufferMs = bufferMs, maxBufferMs = bufferMs * 6)
+            buildPlayer(
+                context,
+                minBufferMs = bufferMs,
+                maxBufferMs = bufferMs * 6,
+                // Nach einem Aussetzer erst weiterspielen, wenn wieder etwas Vorrat
+                // da ist — sonst folgt auf den ersten Ladekreis gleich der nächste.
+                bufferAfterRebufferMs = if (viewModel.smoothWeakLinks) 5_000 else 3_000
+            )
         }
         player.apply {
             playWhenReady = true
@@ -180,6 +188,9 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    /** Adressen, die schon einmal ausdrücklich als HLS versucht wurden. */
+    val triedAsHls = remember { HashSet<String>() }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -206,6 +217,29 @@ fun PlayerScreen(
                 val repaired = runCatching { exoPlayer.repairSilentAudio() }.getOrDefault(false)
                 if (repaired) {
                     runCatching {
+                        exoPlayer.prepare()
+                        exoPlayer.play()
+                    }
+                    return
+                }
+                // Zu weit hinter die Live-Sendung gefallen (langer Ladekreis bei HLS):
+                // kein Fehler, nur wieder vorn einsteigen.
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    runCatching {
+                        exoPlayer.seekToDefaultPosition()
+                        exoPlayer.prepare()
+                        exoPlayer.play()
+                    }
+                    return
+                }
+                // Der Adresse war nicht anzusehen, dass dahinter HLS steckt
+                // („…/stream?id=7“): einmal ausdrücklich als HLS versuchen.
+                val url = exoPlayer.currentMediaItem?.localConfiguration?.uri?.toString()
+                if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED &&
+                    url != null && triedAsHls.add(url)
+                ) {
+                    runCatching {
+                        exoPlayer.setMediaItem(streamMediaItem(url, forceHls = true))
                         exoPlayer.prepare()
                         exoPlayer.play()
                     }
@@ -261,15 +295,7 @@ fun PlayerScreen(
             }
         }
         delay(350L)
-        val item = MediaItem.Builder()
-            .setUri(url)
-            .apply {
-                if (url.substringBefore('?').endsWith(".m3u8", true)) {
-                    setMimeType(MimeTypes.APPLICATION_M3U8)
-                }
-            }
-            .build()
-        exoPlayer.setMediaItem(item)
+        exoPlayer.setMediaItem(streamMediaItem(url, forceHls = url in triedAsHls))
         exoPlayer.prepare()
         exoPlayer.play()
     }
@@ -283,6 +309,9 @@ fun PlayerScreen(
         onStalled = viewModel::onStall,
         onHealthy = viewModel::onPlaybackHealthy
     )
+
+    // Bremst unmerklich, wenn der Vorrat knapp wird — statt stehen zu bleiben.
+    BufferGuard(player = exoPlayer, enabled = viewModel.smoothWeakLinks)
 
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
@@ -496,6 +525,10 @@ fun PlayerScreen(
                 PlayerView(ctx).apply {
                     useController = false
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    // Beim Neuverbinden bleibt das letzte Bild stehen, statt dass der
+                    // Schirm schwarz wird — ein kurzer Aussetzer sieht dann aus wie
+                    // ein Standbild, nicht wie ein Absturz.
+                    setKeepContentOnPlayerReset(true)
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT

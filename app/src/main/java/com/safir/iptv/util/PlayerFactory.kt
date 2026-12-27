@@ -3,6 +3,13 @@ package com.safir.iptv.util
 import android.content.Context
 import android.os.Handler
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.datasource.DefaultDataSource
@@ -35,10 +42,28 @@ fun buildPlayer(
     bufferForPlaybackMs: Int = 1_500,
     bufferAfterRebufferMs: Int = 3_000
 ): ExoPlayer {
+    // [Http.streamClient], nicht der gewöhnliche Draht: der hat ein Gesamtlimit von
+    // drei Minuten pro Aufruf und riss damit jeden Live-Sender alle drei Minuten ab.
     val dataSourceFactory = DefaultDataSource.Factory(
         context,
-        OkHttpDataSource.Factory(Http.client).setUserAgent(Http.userAgent)
+        OkHttpDataSource.Factory(Http.streamClient).setUserAgent(Http.userAgent)
     )
+
+    /*
+     * Wie MPEG-TS gelesen wird — das Format fast aller Live-Sender.
+     *
+     * - Nicht-IDR-Bilder als Einstieg zulassen: viele Anbieter senden nur selten
+     *   ein „echtes“ Schlüsselbild. Ohne das wartet der Player bis zu zehn
+     *   Sekunden auf das nächste, mit ihm steht das Bild fast sofort.
+     * - DTS-Ton in TS erkennen (Blu-ray-Kennung), den manche Filmkanäle nutzen.
+     * - Spulen in Dateien ohne Inhaltsverzeichnis (TS, MP3, ADTS) über die Bitrate.
+     */
+    val extractors = DefaultExtractorsFactory()
+        .setTsExtractorFlags(
+            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
+                DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS
+        )
+        .setConstantBitrateSeekingEnabled(true)
 
     /*
      * Why this matters for the channels that arrive without sound.
@@ -83,7 +108,10 @@ fun buildPlayer(
 
     return ExoPlayer.Builder(context, renderers)
         .setTrackSelector(trackSelector)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(dataSourceFactory, extractors)
+                .setLoadErrorHandlingPolicy(PatientLoadPolicy())
+        )
         .setLoadControl(
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(
@@ -95,8 +123,66 @@ fun buildPlayer(
                 .build()
         )
         .build()
-        .apply { setHandleAudioBecomingNoisy(true) }
+        .apply {
+            setHandleAudioBecomingNoisy(true)
+            // Hält WLAN und Prozessor wach, solange etwas läuft. Viele TV-Boxen
+            // legen das WLAN nach einer Weile in den Sparmodus — dann tröpfeln die
+            // Daten nur noch, und der Sender ruckelt ohne erkennbaren Grund.
+            runCatching { setWakeMode(C.WAKE_MODE_NETWORK) }
+        }
 }
+
+/**
+ * Geduld bei Ladefehlern, bevor irgendjemand etwas davon merkt.
+ *
+ * Von Haus aus gibt der Player nach drei Versuchen auf und meldet einen Fehler;
+ * dann baut die App die Wiedergabe neu auf und der Puffer ist weg. Ein kurzer
+ * Aussetzer der Leitung braucht aber keinen Neuaufbau: der Player verbindet sich
+ * an derselben Stelle neu und spielt aus dem Puffer weiter, als wäre nichts
+ * gewesen. Darum hier bis zu acht Versuche in rascher Folge (0,5 s bis 3 s).
+ *
+ * Sagt der Anbieter ausdrücklich nein (403 „zu viele Verbindungen“, 404), wird
+ * nicht nachgehakt — das übernimmt die Reparatur mit ihren längeren Pausen,
+ * sonst sähe es für den Anbieter aus wie ein Angriff.
+ */
+private class PatientLoadPolicy : DefaultLoadErrorHandlingPolicy() {
+
+    override fun getMinimumLoadableRetryCount(dataType: Int): Int = 8
+
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        if (super.getRetryDelayMsFor(loadErrorInfo) == C.TIME_UNSET) return C.TIME_UNSET
+        val refused = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)
+            ?.responseCode
+        if (refused != null && refused in 400..499 && refused != 408 && refused != 429) {
+            return C.TIME_UNSET
+        }
+        return (500L * loadErrorInfo.errorCount).coerceAtMost(3_000L)
+    }
+}
+
+/**
+ * Baut aus einer Adresse das, was der Player lädt.
+ *
+ * `.m3u8` wird als HLS angemeldet (auch wenn hinter dem Namen noch Parameter
+ * stehen); [forceHls] erzwingt es für Adressen, denen man es nicht ansieht. Bei
+ * HLS darf der Player außerdem bis auf 95 % Tempo heruntergehen, wenn der
+ * Vorrat knapp wird — lieber unmerklich langsamer als ein Ladekreis.
+ */
+fun streamMediaItem(url: String, forceHls: Boolean = false): MediaItem =
+    MediaItem.Builder()
+        .setUri(url)
+        .apply {
+            if (forceHls || url.substringBefore('?').endsWith(".m3u8", true)) {
+                setMimeType(MimeTypes.APPLICATION_M3U8)
+            }
+        }
+        .setLiveConfiguration(
+            MediaItem.LiveConfiguration.Builder()
+                .setMinPlaybackSpeed(0.95f)
+                .setMaxPlaybackSpeed(1.03f)
+                .build()
+        )
+        .build()
 
 /**
  * FFmpeg first for sound, the television's own chip first for picture.

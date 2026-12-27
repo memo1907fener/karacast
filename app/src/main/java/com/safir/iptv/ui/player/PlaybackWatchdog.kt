@@ -1,6 +1,7 @@
 package com.safir.iptv.ui.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
@@ -39,6 +40,11 @@ fun PlaybackWatchdog(
 
         var lastPosition = -1L
         var lastProgressAt = System.currentTimeMillis()
+        // Solange noch gar kein Bild kam, gilt die längere Frist: manche Anbieter
+        // werfen einen Sender erst an, wenn ihn jemand aufruft, und brauchen dafür
+        // gut zehn Sekunden. Wer da nach neun neu verbindet, fängt jedes Mal von
+        // vorn an und kommt nie an.
+        var everMoved = false
 
         while (true) {
             delay(TICK_MS)
@@ -56,6 +62,7 @@ fun PlaybackWatchdog(
             if (position > lastPosition + MIN_ADVANCE_MS) {
                 lastPosition = position
                 lastProgressAt = now
+                everMoved = true
                 onHealthy()
                 continue
             }
@@ -67,7 +74,8 @@ fun PlaybackWatchdog(
                 Player.STATE_IDLE, Player.STATE_BUFFERING, Player.STATE_READY -> true
                 else -> false
             }
-            if (waiting && now - lastProgressAt > STALL_AFTER_MS) {
+            val patience = if (everMoved) STALL_AFTER_MS else START_AFTER_MS
+            if (waiting && now - lastProgressAt > patience) {
                 onStalled()
                 return@LaunchedEffect
             }
@@ -90,3 +98,62 @@ private const val MIN_ADVANCE_MS = 250L
  * short enough that nobody sits and stares at a frozen frame wondering.
  */
 private const val STALL_AFTER_MS = 9_000L
+
+/** Wie lange ein Sender zum allerersten Bild brauchen darf. */
+private const val START_AFTER_MS = 20_000L
+
+/**
+ * Gleicht eine schwache Leitung aus, bevor das Bild stehen bleibt.
+ *
+ * Ein Live-Sender als `.ts` kommt in Echtzeit: der Vorrat im Puffer wächst von
+ * allein nie. Liefert die Leitung einen Moment lang zu wenig, schmilzt er — und
+ * ist er leer, steht das Bild und der Ladekreis dreht. Dieser Wächter schaut
+ * jede Sekunde nach dem Vorrat. Wird er knapp, läuft der Sender mit 95 % Tempo
+ * (Tonhöhe bleibt gleich, man merkt es nicht) und der Vorrat wächst wieder;
+ * ist er aufgefüllt, geht es zurück auf normales Tempo.
+ *
+ * Bei HLS regelt der Player das selbst (siehe `streamMediaItem`), dort greift
+ * der Wächter nicht ein.
+ */
+@Composable
+fun BufferGuard(player: Player, enabled: Boolean) {
+    DisposableEffect(player, enabled) {
+        onDispose {
+            // Der Player kann an die Vorschau zurückgehen — dann wieder Normaltempo.
+            runCatching { if (player.playbackParameters.speed != 1f) player.setPlaybackSpeed(1f) }
+        }
+    }
+    LaunchedEffect(player, enabled) {
+        if (!enabled) return@LaunchedEffect
+        var slowed = false
+        while (true) {
+            delay(TICK_MS)
+            if (player.isCurrentMediaItemLive) {
+                // HLS: der Player regelt selbst. Ein eigenes Tempo würde das abschalten.
+                if (slowed) {
+                    player.setPlaybackSpeed(1f)
+                    slowed = false
+                }
+                continue
+            }
+            if (!player.isPlaying) continue
+            val reserve = player.totalBufferedDuration
+            if (!slowed && reserve < RESERVE_LOW_MS) {
+                player.setPlaybackSpeed(GENTLE_SPEED)
+                slowed = true
+            } else if (slowed && reserve > RESERVE_GOOD_MS) {
+                player.setPlaybackSpeed(1f)
+                slowed = false
+            }
+        }
+    }
+}
+
+/** Unter diesem Vorrat wird gebremst … */
+private const val RESERVE_LOW_MS = 1_800L
+
+/** … und ab diesem wieder normal gespielt. */
+private const val RESERVE_GOOD_MS = 5_000L
+
+/** 5 % langsamer: füllt in einer Minute drei Sekunden Vorrat auf. */
+private const val GENTLE_SPEED = 0.95f

@@ -841,6 +841,9 @@ data class RecoveryStrings(
     val tryingOtherFormat: String = "Anderes Stream-Format wird versucht …",
     val stillTrying: String = "Der Sender antwortet nicht. Ich versuche es weiter — " +
         "die Wiedergabe startet von selbst, sobald er wieder da ist.",
+    val smoothWeak: String = "Schwache Verbindung ausgleichen",
+    val smoothWeakHint: String = "Wird der Vorrat knapp, läuft der Sender unmerklich langsamer, " +
+        "statt stehen zu bleiben. An einer guten Leitung ändert sich nichts.",
     val autoRecover: String = "Hängende Streams selbst reparieren",
     val autoRecoverHint: String = "Bleibt das Bild stehen oder bricht die Verbindung ab, " +
         "verbindet sich die App von allein neu und wechselt notfalls das Stream-Format. " +
@@ -1159,6 +1162,9 @@ private val Turkish = Strings(
         tryingOtherFormat = "Başka bir yayın biçimi deneniyor …",
         stillTrying = "Kanal yanıt vermiyor. Denemeye devam ediyorum — " +
             "kanal geri geldiğinde yayın kendiliğinden başlar.",
+        smoothWeak = "Zayıf bağlantıyı dengele",
+        smoothWeakHint = "Tampon azalınca yayın durmak yerine fark edilmeyecek kadar yavaşlar. " +
+            "İyi bir bağlantıda hiçbir şey değişmez.",
         autoRecover = "Donan yayınları kendi kendine onar",
         autoRecoverHint = "Görüntü donarsa ya da bağlantı koparsa uygulama kendiliğinden " +
             "yeniden bağlanır, gerekirse yayın biçimini değiştirir. Bu seçenek kapalıyken " +
@@ -1867,6 +1873,9 @@ private val English = Strings(
         tryingOtherFormat = "Trying the other stream format …",
         stillTrying = "The channel is not answering. I'll keep trying — playback starts " +
             "again by itself as soon as it comes back.",
+        smoothWeak = "Smooth out a weak connection",
+        smoothWeakHint = "When the buffer runs low the channel plays imperceptibly slower " +
+            "instead of stopping. On a good line nothing changes.",
         autoRecover = "Repair stalled streams automatically",
         autoRecoverHint = "When the picture freezes or the connection drops, the app " +
             "reconnects on its own and switches the stream format if it has to. With this " +
@@ -2569,6 +2578,9 @@ private val Arabic = Strings(
         tryingOtherFormat = "جارٍ تجربة صيغة بث أخرى …",
         stillTrying = "القناة لا تستجيب. سأستمر في المحاولة — سيبدأ التشغيل من تلقاء نفسه " +
             "بمجرد عودتها.",
+        smoothWeak = "موازنة الاتصال الضعيف",
+        smoothWeakHint = "عند انخفاض المخزون يُعرض البث أبطأ قليلاً بشكل غير ملحوظ بدل التوقف. " +
+            "مع اتصال جيد لا يتغير شيء.",
         autoRecover = "إصلاح البث المتوقف تلقائياً",
         autoRecoverHint = "إذا تجمدت الصورة أو انقطع الاتصال، يعيد التطبيق الاتصال من تلقاء " +
             "نفسه ويغيّر صيغة البث عند اللزوم. وبدون هذا الخيار تظهر رسالة الخطأ مع " +

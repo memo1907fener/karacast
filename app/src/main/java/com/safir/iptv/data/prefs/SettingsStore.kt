@@ -350,6 +350,15 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_RECOVER, true)
         set(value) = prefs.edit { putBoolean(KEY_AUTO_RECOVER, value) }
 
+    /**
+     * Schwache Verbindung ausgleichen: wird der Vorrat knapp, läuft der Sender
+     * unmerklich langsamer, statt stehen zu bleiben, und nach einem Aussetzer
+     * wird mehr Vorrat gesammelt. An, weil es an einer guten Leitung nie greift.
+     */
+    var smoothWeakLinks: Boolean
+        get() = prefs.getBoolean(KEY_SMOOTH_WEAK, true)
+        set(value) = prefs.edit { putBoolean(KEY_SMOOTH_WEAK, value) }
+
     /** Phones only: leaving the app while something plays keeps it in a small window. */
     var pictureInPicture: Boolean
         get() = prefs.getBoolean(KEY_PIP, true)
@@ -800,6 +809,7 @@ class SettingsStore(context: Context) {
         const val KEY_CHANNEL_SORT = "channel_sort"
         const val KEY_BY_COUNTRY = "group_by_country"
         const val KEY_VOD_SORT = "vod_sort"
+        const val KEY_SMOOTH_WEAK = "smooth_weak_links"
         const val KEY_PROFILES = "profiles"
         const val KEY_MULTIVIEW = "multiview_channels"
         const val KEY_HOME_ROWS = "home_rows"

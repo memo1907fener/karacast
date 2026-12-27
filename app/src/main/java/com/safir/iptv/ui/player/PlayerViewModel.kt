@@ -453,6 +453,9 @@ class PlayerViewModel(
 
     val autoRecover: Boolean get() = settings.autoRecover
 
+    /** „Schwache Verbindung ausgleichen“ in den Einstellungen. */
+    val smoothWeakLinks: Boolean get() = settings.smoothWeakLinks
+
     fun toggleFavorite() {
         val channel = _state.value.channel ?: return
         viewModelScope.launch {

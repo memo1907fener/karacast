@@ -40,8 +40,8 @@ android {
         // (MainActivity.goImmersive) und die Zurück-Taste (Manifest,
         // enableOnBackInvokedCallback).
         targetSdk = 36
-        versionCode = 41
-        versionName = "1.19.0"
+        versionCode = 42
+        versionName = "1.20.0"
         vectorDrawables.useSupportLibrary = true
 
         // Wo die APK-Fassung nach Updates fragt. Steht hier und nicht im Code, weil
@@ -207,6 +207,10 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.dash)
     implementation(libs.media3.exoplayer.rtsp)
+    // Smooth Streaming und RTMP: selten, aber manche Listen enthalten solche
+    // Adressen. Der Player erkennt beide von selbst, sobald die Module da sind.
+    implementation(libs.media3.exoplayer.smoothstreaming)
+    implementation(libs.media3.datasource.rtmp)
     implementation(libs.media3.ui)
     implementation(libs.media3.datasource.okhttp)
     // Software decoders for the formats a television box often has no hardware for:
