@@ -1,6 +1,6 @@
 {
-  "versionCode": 42,
-  "versionName": "1.20.0",
-  "url": "https://github.com/memo1907fener/karacast/releases/download/v1.20.0/KaracastIPTV-1.20.0.apk",
-  "notes": "Stabilere Wiedergabe: kein Neuverbinden mehr alle drei Minuten, schwache Leitungen werden ausgeglichen, schnelleres Umschalten."
+  "versionCode": 43,
+  "versionName": "2.0.0",
+  "url": "https://github.com/memo1907fener/karacast/releases/download/v2.0.0/KaracastIPTV-2.0.0.apk",
+  "notes": "Neues Design: Startseite mit großem Einstieg, Kopfleiste überall, Länder in Live TV aufklappbar, Film-Knöpfe direkt in der Vorschau, Senderliste und Multiview im Player, Einstellungen in zwei Spalten."
 }
